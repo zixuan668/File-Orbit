@@ -136,6 +136,7 @@ manifest.json          关系、说明、SHA-256 校验值，不含原始绝对�
 
 ```powershell
 npm.cmd ci
+node node_modules/electron/install.js
 npm.cmd start
 npm.cmd test
 npm.cmd run test:picker
