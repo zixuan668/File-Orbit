@@ -38,6 +38,8 @@
     "appId": "local.fileorbit.desktop",
     "productName": "File Orbit",
     "electronDist": "node_modules/electron/dist",
+    "compression": "maximum",
+    "electronLanguages": ["zh-CN", "en-US"],
     "directories": {
       "output": "release"
     },
