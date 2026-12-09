@@ -1,0 +1,13 @@
+@import url('theme.css');
+@import url('wheel.css');
+html,body { margin:0; width:420px; height:420px; overflow:hidden; background:transparent; }
+body { display:grid; place-items:center; user-select:none; -webkit-user-select:none; }
+.wheel-wrap { width:372px; height:372px; margin:0; filter:drop-shadow(0 8px 18px rgba(15,23,42,.2)); }
+.wheel-wrap::before { content:''; position:absolute; inset:12px; border-radius:50%; background:var(--surface); }
+#wheel { position:relative; }
+.sector.busy { pointer-events:none; }
+.main-drop { gap:10px; }
+.main-drop[disabled] { cursor:default; opacity:.85; }
+#main-name { max-width:100%; font-size:14px; font-weight:500; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#main-name.flash { font-size:13px; line-height:1.6; white-space:normal; overflow:visible; }
+#main-name.error { color:var(--error); }

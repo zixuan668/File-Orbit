@@ -1,0 +1,74 @@
+{
+  "name": "file-orbit",
+  "version": "1.5.0",
+  "description": "文件关系打包盘，让说明跟着文件一起交付",
+  "main": "src/main.cjs",
+  "author": "File Orbit",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zixuan668/File-Orbit.git"
+  },
+  "homepage": "https://github.com/zixuan668/File-Orbit",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/core.test.cjs tests/selection.test.cjs",
+    "test:ui": "node tests/ui.cjs",
+    "test:picker": "node tests/picker.cjs",
+    "test:floating": "node tests/floating.cjs",
+    "test:background": "node tests/background.cjs",
+    "test:lifecycle": "node tests/lifecycle.cjs",
+    "test:packaged": "node tests/production-smoke.cjs",
+    "build": "electron-builder --win nsis --x64",
+    "test:installed": "node tests/installed.cjs",
+    "test:handoff": "node tests/handoff.cjs",
+    "test:settings": "node tests/settings-page.cjs",
+    "test:optimizations": "node tests/optimizations.cjs"
+  },
+  "dependencies": {
+    "archiver": "7.0.1",
+    "yauzl": "^3.2.0"
+  },
+  "devDependencies": {
+    "electron": "44.9.0",
+    "electron-builder": "26.15.3",
+    "playwright": "1.64.1"
+  },
+  "build": {
+    "appId": "local.fileorbit.desktop",
+    "productName": "File Orbit",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "assets/icon.png",
+      "assets/icon.ico",
+      "LICENSE",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "artifactName": "File Orbit.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "File Orbit",
+      "uninstallDisplayName": "File Orbit",
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
