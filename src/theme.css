@@ -1,0 +1,23 @@
+/* Design process: unslop by Damir Sokolovsky,
+   https://github.com/heydamir/unslop (CC BY 4.0). */
+:root {
+  --bg:#f7f7f8; --surface:#fff; --raised:#f0f0f2;
+  --ink:#25252b; --secondary:#53535e; --muted:#70707a; --line:#e2e2e7;
+  --accent:#6150a3; --accent-hover:#51418e; --soft:#f0edf7; --focus:#9b8bcb; --accent-border:#d6d0e4; --accent-track:#e6e2ef; --error:#a33c48;
+  --ease:cubic-bezier(.22,1,.36,1);
+  font-family:'Noto Sans SC','Microsoft YaHei UI','Microsoft YaHei',sans-serif;
+  font-size:14px; color:var(--ink); font-synthesis:none; line-break:strict; font-variant-numeric:tabular-nums;
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+button,input,textarea,select { font:inherit; }
+button { color:inherit; cursor:pointer; transition:color 140ms var(--ease),background-color 140ms var(--ease),border-color 140ms var(--ease); }
+button:disabled { opacity:.45; cursor:not-allowed; }
+button svg { width:18px; height:18px; flex-shrink:0; }
+button:focus-visible,a:focus-visible,summary:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+input,textarea,select { outline:none; }
+input:focus-visible,textarea:focus-visible,select:focus-visible { border-color:var(--focus) !important; box-shadow:0 0 0 3px var(--soft); }
+input::placeholder,textarea::placeholder { color:var(--muted); opacity:1; }
+input[type='checkbox'],input[type='radio'] { width:16px; height:16px; flex-shrink:0; accent-color:var(--accent); }
+input[type='range'] { accent-color:var(--accent); }
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; } }

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' about:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>File Orbit</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="floating-settings.css">
+</head>
+<body class="booting">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"><i></i></span><div>File Orbit</div></div>
+    <span id="draft-state" class="draft-indicator" role="status">草稿自动保存</span>
+    <div class="top-actions"><div class="split-btn"><button id="new-project" class="secondary">新建</button><button id="new-menu-btn" class="secondary split-caret" title="从场景模板新建" aria-label="从场景模板新建" aria-haspopup="menu" aria-expanded="false">▾</button></div><div class="split-btn"><button id="open-project" class="secondary">打开项目</button><button id="open-menu-btn" class="secondary split-caret" title="最近项目与导入 ZIP 交付包" aria-label="最近项目与导入交付包" aria-haspopup="menu" aria-expanded="false">▾</button></div><button id="save-project" class="secondary">保存项目</button><span class="separator"></span><button id="settings" class="icon-button" title="设置" aria-label="设置"></button><button id="compact" class="icon-button" title="收起为悬浮球" aria-label="收起为悬浮球"></button><button id="help" class="icon-button" title="使用帮助" aria-label="使用帮助"></button><button id="maximize-window" class="icon-button workspace-window-action" title="最大化" aria-label="最大化或还原" aria-pressed="false"></button><button id="close-window" class="icon-button workspace-window-action" title="关闭窗口（收起至悬浮球）" aria-label="关闭窗口"></button></div>
+  </header>
+  <div id="topbar-menu" class="topbar-menu" role="menu" hidden></div>
+  <div class="layout">
+    <aside class="sidebar">
+      <button class="workspace-item active" id="all-files"><span class="workspace-icon"></span>全部材料<span id="total-count">0</span></button>
+      <nav id="relation-nav" aria-label="按关系筛选文件"></nav>
+    </aside>
+    <main class="main">
+      <div class="page-heading"><div><h1 id="workspace-title">整理交付材料</h1><div id="handoff-status" class="handoff-status" role="status"></div></div><button class="secondary undo" id="undo" disabled></button></div>
+      <div class="workspace-toolbar"><button id="batch-notes" class="secondary">集中写说明</button></div><div id="list-main" class="list-main" data-relation="main" hidden></div>
+      <section class="orbit-panel" aria-label="圆形文件关系编辑器">
+        <div class="orbit-context"><h2 id="orbit-context-title">从主文件开始</h2><p id="orbit-context-note">主文件放在圆心，配套材料按用途放在周围</p></div>
+        <div class="wheel-wrap">
+          <svg id="wheel" viewBox="0 0 440 440" role="group" aria-label="拖入或点击扇区添加关联文件"></svg>
+          <button id="main-drop" class="main-drop" data-relation="main" title="点击选择主文件，也可以把文件拖到这里"><span id="main-icon"></span><strong id="main-name">拖入主文件</strong></button>
+        </div>
+      </section>
+      <div class="floating-footer"><label class="field floating-delivery"><span class="sr-only">文件包名称</span><input id="floating-title" maxlength="120" placeholder="文件包名称（可选）" autocomplete="off"></label><div id="collection-status" role="status">已收集 0 个文件</div><button id="open-workspace" class="primary wide">进入工作区</button></div>
+      <section class="files-section" aria-label="文件列表">
+        <div class="list-heading"><h2 id="list-title">全部材料 <span>0</span></h2><div class="list-tools"><label class="search"><span id="search-icon"></span><input id="search" aria-label="搜索文件" placeholder="搜索材料" autocomplete="off"></label><button class="secondary smart-btn" id="smart-import" title="一次选择多个文件，按类型与文件名自动分类">智能分类</button><button class="secondary" id="add-file">添加文件</button><button class="secondary" id="add-folder">添加文件夹</button></div></div>
+        <div class="file-filters"><label class="narrow-relation-filter">分类 <select id="relation-filter" aria-label="按关系筛选"><option value="all">全部材料</option><option value="main">主文件</option><option value="data">配套数据</option><option value="images">插图素材</option><option value="references">参考来源</option><option value="versions">历史版本</option></select></label><label><input type="checkbox" id="only-unfilled"> 只看待补说明</label><label>状态 <select id="status-filter" aria-label="按状态筛选"><option value="all">全部状态</option><option value="unspecified">未标注</option><option value="draft">草稿</option><option value="needsChanges">待修改</option><option value="final">已定稿</option><option value="history">历史版本</option></select></label></div><div id="file-list"></div>
+      </section>
+    </main>
+    <aside class="inspector">
+      <div class="inspector-scroll">
+      <div class="inspector-title"><h2>交付信息</h2></div>
+      <label class="field">文件包名称<input id="project-title" maxlength="120" placeholder="文件包名称"></label>
+      <label class="field">给接收者的话<textarea id="project-description" rows="2" maxlength="6000" placeholder="填写交付说明"></textarea></label>
+      <div class="divider"></div>
+      <div id="file-editor"></div>
+      </div>
+      <div class="export-area">
+        <div class="export-check-row"><div class="export-summary"><strong id="export-summary">0 个文件 · 0 B</strong></div><button id="check-handoff" class="secondary">交付检查</button></div>
+        <div class="export-actions"><button id="preview" class="secondary">预览说明页</button><button id="export" class="primary">导出文件包</button></div>
+        <div class="export-progress" id="progress" hidden><div><i></i></div><p class="progress-foot"><span>正在准备…</span><button type="button" id="cancel-export" class="secondary">取消</button></p></div>
+        <div class="export-extra"><button id="copy-summary" class="secondary wide" disabled>复制交接摘要</button><button id="reveal" class="secondary wide" hidden>在文件夹中查看</button></div>
+      </div>
+    </aside>
+  </div>
+  <section id="settings-page" hidden aria-label="设置"></section>
+  <div id="toast" class="toast" role="status" popover="manual" hidden></div>
+  <div class="resize-handle resize-n" data-resize="n" aria-hidden="true"></div>
+  <div class="resize-handle resize-e" data-resize="e" aria-hidden="true"></div>
+  <div class="resize-handle resize-s" data-resize="s" aria-hidden="true"></div>
+  <div class="resize-handle resize-w" data-resize="w" aria-hidden="true"></div>
+  <div class="resize-handle resize-nw" data-resize="nw" aria-hidden="true"></div>
+  <div class="resize-handle resize-ne" data-resize="ne" aria-hidden="true"></div>
+  <div class="resize-handle resize-sw" data-resize="sw" aria-hidden="true"></div>
+  <div class="resize-handle resize-se" data-resize="se" aria-hidden="true"></div>
+  <dialog id="modal"><div class="modal-heading"><h2 id="modal-title"></h2><button id="modal-close" class="icon-button" aria-label="关闭对话框">×</button></div><div id="modal-body"></div><div id="modal-actions"></div></dialog>
+  <script src="settings.js"></script>
+  <script src="renderer.js"></script>
+  <script src="handoff.js"></script>
+</body>
+</html>
