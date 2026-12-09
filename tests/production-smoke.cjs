@@ -1,0 +1,52 @@
+const { getMain, getBall } = require('./helpers.cjs');
+const { _electron: electron } = require('playwright');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+async function run() {
+  const root = path.resolve(__dirname, '..');
+  const directory = await fs.mkdtemp(path.join(root, 'work/packaged-'));
+  const dataDir = path.join(directory, 'user-data');
+  const filename = path.join(directory, '交付材料.txt');
+  const destination = path.join(directory, '交付包.zip');
+  await fs.writeFile(filename, '用于验证安装后本地文件打包。');
+  const env = { ...process.env, FILE_ORBIT_TEST_DATA: dataDir }; delete env.ELECTRON_RUN_AS_NODE;
+  const executablePath = process.env.FILE_ORBIT_TEST_EXE || path.join(root, 'release/win-unpacked/File Orbit.exe');
+  const app = await electron.launch({ executablePath, args: [], env, timeout: 60000 });
+  try {
+    const page = await getMain(app), ball = await getBall(app);
+    const errors = []; page.on('pageerror', error => errors.push(error.message));
+    await page.locator('body[data-ready="true"]').waitFor({ state: 'attached' });
+    assert.equal(await page.evaluate(() => project.files.length), 0);
+    assert.equal(await page.locator('#load-demo').count(), 0);
+    assert.equal((await page.evaluate(() => window.orbit.invoke('load-demo'))).ok, false);
+    const visible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(window => window.isVisible()).map(window => window.getTitle()));
+    assert.deepEqual(visible, ['File Orbit 悬浮球']);
+    await ball.locator('#ball').click();
+    await page.evaluate(() => window.orbit.invoke('set-window-mode', 'workspace'));
+    await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, filename);
+    await page.locator('#main-drop').click();
+    await page.locator('#main-name').filter({ hasText: '交付材料.txt' }).waitFor();
+    await page.locator('#project-title').fill('正式交付');
+    await page.locator('#file-note').fill('请先阅读这份文件。');
+    await app.evaluate(({ dialog }, filename) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename }); }, destination);
+    await page.locator('#export').click();
+    await page.locator('#reveal').waitFor({ state: 'visible' });
+    assert.ok((await fs.stat(destination)).size > 500);
+    await page.locator('#preview').click();
+    await page.frameLocator('iframe').locator('h1').filter({ hasText: '正式交付' }).waitFor();
+    await page.locator('#modal-close').click();
+    const appArchive = await app.evaluate(({ app }) => app.getAppPath());
+    const entries = require('@electron/asar').listPackage(appArchive).map(entry => entry.replaceAll('\\', '/'));
+    const assets = entries.filter(entry => entry.startsWith('/assets/')).map(entry => entry.slice('/assets/'.length));
+    assert.deepEqual(assets.sort(), ['icon.ico', 'icon.png']);
+    assert.ok(!entries.some(entry => /^\/(tests|work|assets\/demo)(\/|$)/.test(entry)));
+    assert.deepEqual(errors, []);
+    const closed = app.waitForEvent('close', { timeout: 10000 });
+    await page.evaluate(() => window.orbit.invoke('request-exit')); await closed;
+    const saved = JSON.parse(await fs.readFile(path.join(dataDir, 'draft.json'), 'utf8'));
+    assert.equal(saved.files.length, 1); assert.equal(saved.files[0].note, '请先阅读这份文件。');
+    console.log(JSON.stringify({ result: 'PASS', checks: ['empty first launch', 'ball only startup', 'demo removed including IPC and assets', 'local file import', 'ZIP export', 'offline preview', 'production files only', 'exit saves draft'] }));
+  } finally { await app.evaluate(({ app }) => app.exit(0)).catch(() => {}); await app.close().catch(() => {}); }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });

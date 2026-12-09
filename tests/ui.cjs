@@ -1,0 +1,116 @@
+const { getMain, getBall } = require('./helpers.cjs');
+const { _electron: electron } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+async function run() {
+  const root = path.resolve(__dirname, '..');
+  const work = path.join(root, 'work'); await fs.mkdir(work, { recursive: true });
+  const runDir = await fs.mkdtemp(path.join(work, 'ui-'));
+  const mainFile = path.join(runDir, '课程报告.txt');
+  const dataFile = path.join(runDir, '问卷数据.csv');
+  await fs.writeFile(mainFile, '报告内容\n请配合问卷数据阅读。');
+  await fs.writeFile(dataFile, '问题,人数\n易用,5\n');
+  const zipPath = path.join(runDir, '测试交付.zip');
+  const projectPath = path.join(runDir, '测试项目.orbit');
+  const errors = [];
+  const env = { ...process.env, FILE_ORBIT_TEST_DATA: path.join(runDir, 'app-data') }; delete env.ELECTRON_RUN_AS_NODE;
+  let app = await electron.launch({ args: [root], env });
+  try {
+    const page = await getMain(app);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.locator('body[data-ready="true"]').waitFor({ state: 'attached' });
+    await page.evaluate(() => window.orbit.invoke('set-window-mode', 'workspace'));
+    await page.locator('#main-name').filter({ hasText: '拖入主文件' }).waitFor();
+    await page.screenshot({ path: path.join(work, 'empty.png') });
+    // Settings now own the description mode; the wheel panel no longer carries a toolbar.
+    assert.equal(await page.locator('#description-mode').count(), 0);
+    assert.equal(await page.locator('.panel-toolbar').count(), 0);
+    await page.locator('#settings').click();
+    assert.equal(await page.locator('#settings-page').isVisible(), true);
+    assert.equal(await page.locator('[data-preference="descriptionMode"]').inputValue(), "later");
+    assert.equal(await page.locator('#settings-data').count(), 1);
+    await page.screenshot({ path: path.join(work, 'settings.png') });
+    await page.locator('#settings-back').click();
+    assert.equal(await page.locator('#modal').evaluate(dialog => dialog.open), false);
+    assert.equal(await page.locator('#modal').evaluate(dialog => dialog.classList.contains('settings-modal')), false);
+    // Exercise a real OS-backed drag payload rather than synthetic renderer File objects.
+    const cdp = await page.context().newCDPSession(page);
+    const center = await page.locator('#main-drop').boundingBox();
+    const drag = { items: [], files: [mainFile], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: center.x + center.width / 2, y: center.y + center.height / 2, data: drag });
+    await page.locator('#main-name').filter({ hasText: '课程报告.txt' }).waitFor();
+    await page.locator('#file-note').fill('请先通读报告正文。');
+    await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, dataFile);
+    await page.locator('#wheel [data-relation="data"]').click();
+    await page.locator('#file-editor .editor-filename').filter({ hasText: '问卷数据.csv' }).waitFor();
+    await page.locator('#file-note').fill('用于报告第 3 节，数据为示例。');
+    await page.locator('#project-title').fill('人机交互 · 小组交付');
+    await page.locator('#project-description').fill('请先阅读报告，再核对第 3 节的数据。');
+    await page.locator('#preview').click();
+    await page.frameLocator('iframe').locator('h1').filter({ hasText: '人机交互 · 小组交付' }).waitFor();
+    await page.screenshot({ path: path.join(work, 'preview.png') });
+    await page.locator('#modal-close').click();
+    await app.evaluate(({ dialog }, filename) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename }); }, projectPath);
+    await page.locator('#save-project').click();
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('项目已保存'));
+    const saved = JSON.parse(await fs.readFile(projectPath, 'utf8'));
+    assert.equal(saved.files.length, 2); assert.equal(saved.files[1].note, '用于报告第 3 节，数据为示例。');
+    await app.evaluate(({ dialog }, filename) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename }); }, zipPath);
+    await page.locator('#export').click();
+    await page.locator('#reveal').waitFor({ state: 'visible' });
+    assert.ok((await fs.stat(zipPath)).size > 500);
+    await page.screenshot({ path: path.join(work, 'workspace.png') });
+    // Removal is reversible and leaves the source file intact.
+    await page.locator('.file-row').filter({ hasText: '问卷数据.csv' }).locator('.file-remove').click();
+    assert.equal(await page.locator('.file-row').count(), 1);
+    await page.locator('#undo').click();
+    assert.equal(await page.locator('.file-row').count(), 2);
+    await fs.access(dataFile);
+    // Duplicate additions do not silently create a second copy.
+    await page.locator('#wheel [data-relation="data"]').click();
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('重复'));
+    assert.equal(await page.locator('.file-row').count(), 2);
+    await page.locator('#compact').click();
+    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/index.html')).isVisible()), false);
+    await app.windows().find(window => window.url().endsWith('/ball.html')).locator('#ball').click();
+    await page.waitForFunction(() => window.innerWidth < 650);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    await page.screenshot({ path: path.join(work, 'compact.png'), fullPage: true });
+    assert.deepEqual(errors, []);
+    // Make sure the debounce has completed before testing draft recovery.
+    await page.waitForFunction(() => document.querySelector('#draft-state').textContent.includes('已自动保存'));
+    const draft = JSON.parse(await fs.readFile(path.join(runDir, 'app-data/draft.json'), 'utf8'));
+    assert.equal(draft.files.length, 2);
+    await page.locator('#open-workspace').click();
+    await page.locator('.file-row').filter({ hasText: '问卷数据.csv' }).click();
+    await page.locator('#file-relation').selectOption('main');
+    await page.locator('#confirm-ok').click();
+    await page.locator('#main-name').filter({ hasText: '问卷数据.csv' }).waitFor();
+    assert.equal(await page.locator('.file-row').filter({ hasText: '课程报告.txt' }).locator('.file-category').textContent(), '历史版本');
+    await page.locator('#undo').click();
+    await page.locator('#main-name').filter({ hasText: '课程报告.txt' }).waitFor();
+    await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, projectPath);
+    await page.locator('#open-project').click();
+    await page.locator('#confirm-ok').click();
+    await page.waitForFunction(() => document.querySelector('#toast').textContent === '项目已打开');
+    assert.equal(await page.locator('.file-row').count(), 2);
+    // Close immediately after editing: the close handshake must flush the draft.
+    await page.locator('#project-description').fill('关闭后恢复的内容');
+    assert.equal(await page.evaluate(() => project.description), '关闭后恢复的内容');
+    const closed = app.waitForEvent('close', { timeout: 10000 });
+    await page.evaluate(() => window.orbit.invoke('request-exit')); await closed;
+    assert.equal(JSON.parse(await fs.readFile(path.join(runDir, 'app-data/draft.json'), 'utf8')).description, '关闭后恢复的内容');
+    app = await electron.launch({ args: [root], env });
+    const restored = await getMain(app);
+    await restored.locator('body[data-ready="true"]').waitFor({ state: 'attached' });
+    await restored.evaluate(() => window.orbit.invoke('set-window-mode', 'workspace'));
+    await restored.locator('#main-name').filter({ hasText: '课程报告.txt' }).waitFor();
+    assert.equal(await restored.locator('#project-description').inputValue(), '关闭后恢复的内容');
+    assert.equal(await restored.locator('#load-demo').count(), 0);
+    assert.equal(await restored.locator('.file-row').count(), 2);
+    assert.deepEqual(errors, []);
+    console.log(JSON.stringify({ result: 'PASS', checks: ['OS-backed drag and drop', 'sector picker', 'notes', 'preview', 'project save/open', 'ZIP export', 'undo', 'duplicates', 'compact layout', 'main replacement', 'immediate close/relaunch', 'no demo entry', 'no renderer errors'], zipPath, projectPath, screenshots: work }));
+  } finally { await app.evaluate(({ app }) => app.exit(0)).catch(() => {}); await app.close().catch(() => {}); }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });
