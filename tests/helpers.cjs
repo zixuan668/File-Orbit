@@ -6,7 +6,15 @@ async function getPage(app, filename) {
   }
   throw new Error(`没有找到 ${filename}：${app.windows().map(page => page.url()).join(', ')}`);
 }
-const getMain = app => getPage(app, 'index.html');
+const getMain = async app => {
+  const page = await getPage(app, 'index.html');
+  await page.locator('body[data-ready=true]').waitFor({state:'attached'});
+  await page.waitForTimeout(350);
+  const start = page.locator('#onboarding-start');
+  if (await start.isVisible().catch(() => false)) await start.click();
+  return page;
+};
+const getRawMain = app => getPage(app, 'index.html');
 const getBall = app => getPage(app, 'ball.html');
 const getPicker = app => getPage(app, 'picker.html');
-module.exports = { getMain, getBall, getPicker };
+module.exports = { getMain, getRawMain, getBall, getPicker };

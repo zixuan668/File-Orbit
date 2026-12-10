@@ -1,6 +1,6 @@
 {
   "name": "file-orbit",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "文件关系打包盘，让说明跟着文件一起交付",
   "main": "src/main.cjs",
   "author": "File Orbit",
@@ -12,7 +12,7 @@
   "homepage": "https://github.com/zixuan668/File-Orbit",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/core.test.cjs tests/selection.test.cjs",
+    "test": "node --test tests/core.test.cjs tests/selection.test.cjs tests/share.test.cjs",
     "test:ui": "node tests/ui.cjs",
     "test:picker": "node tests/picker.cjs",
     "test:floating": "node tests/floating.cjs",
@@ -23,6 +23,7 @@
     "test:installed": "node tests/installed.cjs",
     "test:handoff": "node tests/handoff.cjs",
     "test:settings": "node tests/settings-page.cjs",
+    "test:feedback": "node tests/feedback.cjs",
     "test:optimizations": "node tests/optimizations.cjs"
   },
   "dependencies": {

@@ -4,10 +4,25 @@ const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
 const { RELATIONS, deliveryProject, assignArchivePaths, validateProject, inspectPaths, inspectSmartPaths, inspectRelink, preflight, exportBundle, peekBundleManifest, importBundleZip, makeReadme, cleanName } = require('./core.cjs');
 const { getSelectedPaths, startSelectionDaemon, stopSelectionDaemon } = require('./selection.cjs');
+const { ShareManager } = require('./share.cjs');
 
 if (process.env.FILE_ORBIT_TEST_DATA) app.setPath('userData', process.env.FILE_ORBIT_TEST_DATA);
+const shares = new ShareManager(path.join(app.getPath('userData'), 'shares'));
+const DEFAULT_CATEGORY_LABELS = { data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
+const DEFAULT_CATEGORY_ORDER = ['data', 'images', 'references', 'versions'];
+function normalizeCategoryLabels(value) {
+  const result = { ...DEFAULT_CATEGORY_LABELS };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
+  for (const key of DEFAULT_CATEGORY_ORDER) {
+    if (typeof value[key] === 'string' && value[key].trim() && value[key].trim().length <= 12) result[key] = value[key].trim();
+  }
+  return result;
+}
+function normalizeCategoryOrder(value) {
+  return Array.isArray(value) && value.length === 4 && new Set(value).size === 4 && value.every(key => DEFAULT_CATEGORY_ORDER.includes(key)) ? [...value] : [...DEFAULT_CATEGORY_ORDER];
+}
 let win, busy = false, draftQueue = Promise.resolve(), settingsQueue = Promise.resolve(), closeReady = false;
-let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballOpacity: 1, startupMode: 'ball', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', recentProjects: [] };
+let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballOpacity: 1, startupMode: 'ball', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], recentProjects: [] };
 let workspaceBounds = null, floatingBounds = null;
 let ballWindow, tray, dragOrigin = null, exitRequested = false;
 let activeExportAbort = null, watchTimer = null, watchedFiles = [], watchChecking = false, lastWatchSignature = '', watchDebounce = null;
@@ -40,7 +55,7 @@ function forceQuit(reason) {
   closeFileWatchers();
   stopSelectionDaemon();
   logEvent(`force quit: ${reason}`);
-  app.exit(0);
+  shares.closeAll().finally(() => app.exit(0));
 }
 // A crashed renderer must never leave the process unable to quit or a dead UI behind.
 function guardRenderer(window, label) {
@@ -209,7 +224,7 @@ function countFiles(project) {
   for (const file of project?.files || []) if (Object.hasOwn(counts, file.relation)) counts[file.relation] += 1;
   return counts;
 }
-function pickerState() { return { paths: pickerPaths.slice(), counts: { ...pickerCounts }, accent: preferences.accent }; }
+function pickerState() { return { paths: pickerPaths.slice(), counts: { ...pickerCounts }, accent: preferences.accent, themeMode: preferences.themeMode, categoryLabels: { ...preferences.categoryLabels }, categoryOrder: [...preferences.categoryOrder] }; }
 function hidePicker() {
   pickerPaths = [];
   if (pickerWindow && !pickerWindow.isDestroyed()) pickerWindow.hide();
@@ -413,7 +428,7 @@ ipcMain.on('floating-drag-end', event => {
 ipcMain.handle('ball-action', async (event, action, point) => {
   if (!ballWindow || event.sender !== ballWindow.webContents) return { ok: false, error: '无效的悬浮球请求。' };
   try {
-    if (action === 'ready') return { ok: true, value: { accent: preferences.accent } };
+    if (action === 'ready') return { ok: true, value: { accent: preferences.accent, themeMode: preferences.themeMode } };
     if (action === 'activate') { await activateBall(); return { ok: true }; }
     if (action === 'menu') { contextMenu().popup({ window: ballWindow }); return { ok: true }; }
     if (action === 'drag-end') { await endBallDrag(); return { ok: true }; }
@@ -433,7 +448,7 @@ ipcMain.handle('picker-action', async (event, action, payload) => {
       if (!Object.hasOwn(RELATIONS, relation)) throw new Error('请选择放入的位置。');
       pickerDialogOpen = true;
       try {
-        const result = await dialog.showOpenDialog(pickerWindow, { title: relation === 'main' ? '选择主文件' : `添加${RELATIONS[relation].label}`, properties: relation === 'main' ? ['openFile'] : ['openFile', 'multiSelections'] });
+        const result = await dialog.showOpenDialog(pickerWindow, { title: relation === 'main' ? '选择主文件' : `添加${preferences.categoryLabels[relation] || RELATIONS[relation].label}`, properties: relation === 'main' ? ['openFile'] : ['openFile', 'multiSelections'] });
         return { ok: true, value: result.canceled ? [] : result.filePaths };
       } finally { pickerDialogOpen = false; }
     }
@@ -535,20 +550,31 @@ handle('bootstrap', async () => {
 });
 handle('open-picker', paths => openPicker(paths));
 handle('set-window-mode', setWindowMode);
-const preferenceOptions = {layout:['orbit','list'],descriptionMode:['later','each'],accent:['violet','blue','green','graphite'],density:['standard','compact'],floatingSize:['small','medium','large'],startupMode:['ball','floating','workspace'],compressionMode:['smart','max','store']};
+const preferenceOptions = {layout:['orbit','list'],descriptionMode:['later','each'],accent:['violet','blue','green','graphite'],themeMode:['system','light','dark'],density:['standard','compact'],floatingSize:['small','medium','large'],startupMode:['ball','floating','workspace'],compressionMode:['smart','max','store']};
 handle('set-preferences', async changes => {
   if (!changes || typeof changes !== 'object') throw new Error('设置无效');
-  const updated = {...preferences};
+  const updated = {...preferences, categoryLabels: {...preferences.categoryLabels}, categoryOrder: [...preferences.categoryOrder]};
   for (const [key,value] of Object.entries(changes)) {
     if (preferenceOptions[key]?.includes(value)) updated[key]=value;
-    else if (['floatingOnTop','showMetadata','defaultIncludeHistory'].includes(key) && typeof value==='boolean') updated[key]=value;
+    else if (['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen'].includes(key) && typeof value==='boolean') updated[key]=value;
     else if(key==='ballOpacity' && Number.isFinite(value) && value>=.6 && value<=1) updated[key]=value;
+    else if(key==='categoryLabels') {
+      if(!value || typeof value!=='object' || Array.isArray(value)) throw new Error('分类名称无效');
+      for(const [category,label] of Object.entries(value)) {
+        if(!DEFAULT_CATEGORY_ORDER.includes(category) || typeof label!=='string' || !label.trim() || label.trim().length>12) throw new Error('分类名称需为1—12个字符');
+        updated.categoryLabels[category]=label.trim();
+      }
+    }
+    else if(key==='categoryOrder') {
+      if(!Array.isArray(value) || value.length!==4 || new Set(value).size!==4 || !value.every(category=>DEFAULT_CATEGORY_ORDER.includes(category))) throw new Error('圆盘四个位置需分别选择不同分类');
+      updated.categoryOrder=[...value];
+    }
     else throw new Error('设置值无效');
   }
   Object.assign(preferences,updated);
   await savePreferences();
   ballWindow?.setOpacity(preferences.ballOpacity);
-  safeSend(ballWindow, 'accent-changed', preferences.accent);
+  safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode });
   if (pickerWindow && !pickerWindow.isDestroyed()) safeSend(pickerWindow, 'picker-context', pickerState());
   if(preferences.windowMode==='floating') { positionDropPanel(); win.setBounds(floatingBounds); win.setAlwaysOnTop(preferences.floatingOnTop!==false,'screen-saver'); }
   safeSend(win,'preferences-changed',{...preferences});
@@ -592,12 +618,13 @@ handle('set-description-mode', async mode => {
 });
 handle('pick-files', async relation => {
   if (!Object.hasOwn(RELATIONS, relation)) throw new Error('请选择有效的文件关系。');
-  const result = await dialog.showOpenDialog(win, { title: relation === 'main' ? '选择主文件' : `添加${RELATIONS[relation].label}`, properties: relation === 'main' ? ['openFile'] : ['openFile', 'multiSelections'] });
+  const relationLabel = relation === 'main' ? RELATIONS.main.label : (preferences.categoryLabels[relation] || RELATIONS[relation].label);
+  const result = await dialog.showOpenDialog(win, { title: relation === 'main' ? '选择主文件' : `添加${relationLabel}`, properties: relation === 'main' ? ['openFile'] : ['openFile', 'multiSelections'] });
   return result.canceled ? null : inspectPaths(result.filePaths, relation);
 });
 handle('pick-folder', async relation => {
   if (!Object.hasOwn(RELATIONS, relation) || relation === 'main') throw new Error('请选择有效的关联关系。');
-  const result = await dialog.showOpenDialog(win, { title: `添加文件夹到${RELATIONS[relation].label}`, properties: ['openDirectory'] });
+  const result = await dialog.showOpenDialog(win, { title: `添加文件夹到${preferences.categoryLabels[relation] || RELATIONS[relation].label}`, properties: ['openDirectory'] });
   return result.canceled ? null : inspectPaths(result.filePaths, relation);
 });
 handle('relink-file', async () => {
@@ -641,7 +668,7 @@ handle('close-ready', async raw => {
     const project = validateProject(raw);
     pickerCounts = countFiles(project);
     draftQueue = draftQueue.catch(() => {}).then(() => atomicJson(path.join(app.getPath('userData'), 'draft.json'), project));
-    await draftQueue; await settingsQueue; closeReady = true;
+    await draftQueue; await settingsQueue; await shares.closeAll(); closeReady = true;
     clearTimeout(exitWatchdog);
   } catch (error) { clearTimeout(exitWatchdog); exitRequested = false; if (win && !win.isDestroyed()) { win.show(); win.focus(); } throw error; }
 });
@@ -722,7 +749,7 @@ handle('preflight', preflight);
 handle('preview', raw => {
   const source = validateProject(raw);
   const project = deliveryProject(source);
-  return makeReadme({ ...project, isPreview: true, accent: preferences.accent, omittedHistory: source.files.length - project.files.length, createdAt: new Date().toISOString(), files: assignArchivePaths(project.files) });
+  return makeReadme({ ...project, isPreview: true, accent: preferences.accent, categoryLabels: preferences.categoryLabels, omittedHistory: source.files.length - project.files.length, createdAt: new Date().toISOString(), files: assignArchivePaths(project.files) });
 });
 handle('export', async raw => {
   if (busy) throw new Error('正在打包，请等待当前导出完成。');
@@ -742,7 +769,7 @@ handle('export', async raw => {
     const result = await dialog.showSaveDialog(win, { title: '导出带说明的文件包', defaultPath: `${cleanName(project.title)}.zip`, filters: [{ name: 'ZIP 文件包', extensions: ['zip'] }] });
     if (result.canceled) return null;
     try {
-      const exported = await exportBundle({ ...project, accent: preferences.accent, compression: preferences.compressionMode }, result.filePath, progress => safeSend(win, 'export-progress', progress), { signal: activeExportAbort.signal, compression: preferences.compressionMode });
+      const exported = await exportBundle({ ...project, accent: preferences.accent, categoryLabels: preferences.categoryLabels, compression: preferences.compressionMode }, result.filePath, progress => safeSend(win, 'export-progress', progress), { signal: activeExportAbort.signal, compression: preferences.compressionMode });
       exportedPaths.add(exported.path);
       return exported;
     } catch (error) {
@@ -750,6 +777,25 @@ handle('export', async raw => {
       throw error;
     }
   } finally { activeExportAbort = null; busy = false; }
+});
+handle('create-share', async raw => {
+  if (busy) throw new Error('正在处理文件，请等待当前任务完成。');
+  busy = true;
+  try {
+    const project = validateProject(raw);
+    return await shares.create(project, { accent: preferences.accent, categoryLabels: preferences.categoryLabels, compression: preferences.compressionMode });
+  } finally { busy = false; }
+});
+handle('open-share', async id => {
+  const share = shares.get(id);
+  if (!share) throw new Error('链接已失效，请重新生成。');
+  await shell.openExternal(share.url, { activate: true });
+  return true;
+});
+handle('stop-share', async id => {
+  if (!shares.get(id)) throw new Error('链接已经停止或不存在。');
+  await shares.stop(id);
+  return true;
 });
 handle('cancel-export', () => {
   if (!activeExportAbort) return false;
@@ -777,8 +823,10 @@ if (!hasInstanceLock) {
     try {
       const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
       for(const [key,options] of Object.entries(preferenceOptions)) if(options.includes(saved[key]))preferences[key]=saved[key];
-      for(const key of ['floatingOnTop','showMetadata','defaultIncludeHistory'])if(typeof saved[key]==='boolean')preferences[key]=saved[key];
+      for(const key of ['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen'])if(typeof saved[key]==='boolean')preferences[key]=saved[key];
       if(Number.isFinite(saved.ballOpacity)&&saved.ballOpacity>=.6&&saved.ballOpacity<=1)preferences.ballOpacity=saved.ballOpacity;
+      preferences.categoryLabels=normalizeCategoryLabels(saved.categoryLabels);
+      preferences.categoryOrder=normalizeCategoryOrder(saved.categoryOrder);
       if (['later', 'each'].includes(saved.descriptionMode)) preferences.descriptionMode = saved.descriptionMode;
       if (Number.isFinite(saved.ballPosition?.x) && Number.isFinite(saved.ballPosition?.y)) preferences.ballPosition = saved.ballPosition;
       if (Array.isArray(saved.recentProjects)) {
@@ -793,7 +841,7 @@ if (!hasInstanceLock) {
       if (process.argv.includes('--workspace') || preferences.startupMode==='workspace') await setWindowMode('workspace');
       else if(preferences.startupMode==='floating') await setWindowMode('floating');
       ballWindow.setOpacity(preferences.ballOpacity);
-      safeSend(ballWindow, 'accent-changed', preferences.accent);
+      safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode });
     } catch (error) {
       logEvent(`startup failed: ${error.message}`);
       // Never leave a headless zombie that blocks every later launch.

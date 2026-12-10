@@ -1,5 +1,6 @@
 // Optional metadata never changes the original files. Old projects remain readable.
 const statusLabels = { unspecified: '未标注', draft: '草稿', needsChanges: '待修改', final: '已定稿' };
+let currentShare = null;
 const deliveryFiles = () => project.files.filter(f => project.includeHistory !== false || f.relation !== 'versions');
 const statusOptions = status => Object.entries(statusLabels).map(([k,v]) => `<option value="${k}" ${k === (status || 'unspecified') ? 'selected' : ''}>${v}</option>`).join('');
 function renderHandoff() {
@@ -20,6 +21,10 @@ function renderHandoff() {
   $('#batch-notes').disabled = busy || !project.files.length;
   $('#check-handoff').disabled = busy;
   if ($('#copy-summary')) $('#copy-summary').disabled = busy || !project.files.length;
+  if ($('#share-link')) {
+    $('#share-link').disabled = busy || !project.files.some(f=>f.relation==='main');
+    $('#share-link').innerHTML = icon('link') + (currentShare ? '查看只读链接' : '生成只读链接');
+  }
   $('#export-summary').textContent = `${files.length} 个文件 · ${formatSize(files.reduce((n,f) => n+f.size,0))}`;
   const main = project.files.find(f => f.relation === 'main');
   const mainStatus = main && statusLabels[main.status] !== '未标注' ? (statusLabels[main.status] || '') : '';
@@ -90,7 +95,7 @@ function buildShareSummary() {
     const note = main.note.trim() ? ` — ${main.note.trim().replace(/\s+/g, ' ')}` : '';
     lines.push(`▶ 主文件：${main.name}${ver}${st}${note}`);
   }
-  for (const key of ['data', 'images', 'references', 'versions']) {
+  for (const key of (preferences.categoryOrder || ['data', 'images', 'references', 'versions'])) {
     const group = files.filter(f => f.relation === key);
     if (!group.length) continue;
     lines.push(`· ${labels[key]}（${group.length}）：`);
@@ -199,4 +204,34 @@ async function runHandoffExport() {
   }catch(error){toast(error.message,true);}
   finally{exportingCheck=false;busy=false;$('#progress').hidden=true;render();}
 }
+function showShareDialog(share) {
+  const scope = share.localOnly ? '当前电脑未检测到局域网地址，链接仅可在本机打开。' : '同一局域网内的接收者可直接打开，无需安装 File Orbit。';
+  openModal('只读提交链接', `<div class="share-result"><p>链接内容保持为生成时的文件快照，不包含编辑入口。</p><label class="field">成果链接<input id="share-url" readonly value="${esc(share.url)}" aria-label="只读成果链接"></label><div class="share-scope">${icon('link')}<span>${esc(scope)}<br>请保持本软件运行；停止分享或退出软件后，链接会失效。</span></div><p class="setting-note">共 ${share.count} 份材料。需要互联网公开访问时，可仍使用 ZIP 文件包，或另行部署成果页。</p></div>`, '<button class="secondary" id="stop-share">停止分享</button><button class="secondary" id="regenerate-share">重新生成</button><button class="secondary" id="copy-share">复制链接</button><button class="primary" id="open-share">打开成果页</button>');
+  $('#copy-share').onclick = async () => { try { await call('copy-text', share.url); toast('只读链接已复制'); } catch (error) { toast(error.message, true); } };
+  $('#open-share').onclick = async () => { try { await call('open-share', share.id); } catch (error) { toast(error.message, true); } };
+  $('#stop-share').onclick = async () => {
+    $('#stop-share').disabled = true;
+    try { await call('stop-share', share.id); currentShare = null; $('#modal').close(); render(); toast('只读分享已停止，原链接已失效'); }
+    catch (error) { $('#stop-share').disabled = false; toast(error.message, true); }
+  };
+  $('#regenerate-share').onclick = () => { $('#modal').close(); currentShare = null; runCreateShare(); };
+}
+async function runCreateShare() {
+  if (busy) return;
+  if (currentShare) { showShareDialog(currentShare); return; }
+  try {
+    const result = await inspectHandoff();
+    if (!result.main || result.missing.length) { await refreshMissing(); render(); await showHandoffCheck(); return; }
+    if (result.blank.length && !await confirmReplace('有文件尚未填写说明', `${result.blank.length} 个文件没有用途说明，成果页会显示“未填写”。仍要继续生成链接吗？`)) return;
+    if (['draft','needsChanges'].includes(result.main.status) && !await confirmReplace('主文件还未定稿', `当前状态为“${statusLabels[result.main.status]}”。确认按此状态生成只读链接吗？`)) return;
+    busy = true;
+    $('#progress').hidden = false; $('#progress i').style.width = '35%'; $('#progress span').textContent = '正在生成只读成果快照…';
+    $('#cancel-export').hidden = true; render();
+    currentShare = await call('create-share', project);
+    $('#progress i').style.width = '100%';
+    showShareDialog(currentShare);
+  } catch (error) { toast(error.message, true); }
+  finally { busy = false; $('#progress').hidden = true; $('#cancel-export').hidden = false; render(); }
+}
+$('#share-link').onclick = runCreateShare;
 renderHandoff();

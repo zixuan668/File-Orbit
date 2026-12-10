@@ -5,12 +5,25 @@ const accentPalettes = {
   green: ['#3d7057', '#305b46', '#edf3ef', '#78ab91', '#c7dcd0', '#ddebe3'],
   graphite: ['#494953', '#35353e', '#ededf0', '#8b8b96', '#d4d4dc', '#e4e4ea']
 };
-function applyAccent(name) {
-  const palette = accentPalettes[name] || accentPalettes.violet;
+const darkAccentPalettes = {
+  violet: ['#8673c6', '#9784d3', '#332d48', '#c7baf3', '#554b72', '#454052'],
+  blue: ['#4b8dad', '#62a1bf', '#233a46', '#9ac6d9', '#36586a', '#304752'],
+  green: ['#4d8b6d', '#63a17f', '#263c31', '#a2cfb6', '#3d5b4a', '#334a3e'],
+  graphite: ['#70717e', '#858692', '#34353d', '#bcbec8', '#50515b', '#41424a']
+};
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+let currentAccent = 'violet', currentTheme = 'system';
+function applyAppearance(value, themeMode) {
+  if (value && typeof value === 'object') { currentAccent = value.accent || currentAccent; currentTheme = value.themeMode || currentTheme; }
+  else { currentAccent = value || currentAccent; currentTheme = themeMode || currentTheme; }
+  const dark = currentTheme === 'dark' || (currentTheme !== 'light' && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const palette = (dark ? darkAccentPalettes : accentPalettes)[currentAccent] || (dark ? darkAccentPalettes : accentPalettes).violet;
   ['--accent', '--accent-hover', '--soft', '--focus', '--accent-border', '--accent-track'].forEach((prop, i) => document.documentElement.style.setProperty(prop, palette[i]));
 }
-window.floatingBall.onAccent?.(applyAccent);
-window.floatingBall.invoke('ready').then(result => { if (result?.ok && result.value?.accent) applyAccent(result.value.accent); });
+systemDark.addEventListener('change',()=>{if(currentTheme==='system')applyAppearance();});
+window.floatingBall.onAccent?.(applyAppearance);
+window.floatingBall.invoke('ready').then(result => { if (result?.ok) applyAppearance(result.value); });
 let gesture = null, rafId = 0, pendingPoint = null;
 const point = event => ({ x: event.screenX, y: event.screenY });
 function flushMove() {

@@ -55,5 +55,11 @@ body.is-floating.is-window-dragging,body.is-floating.is-window-dragging * { curs
 .preference-row input[type=checkbox] { width:20px; height:20px; margin:12px; }
 .range-setting { display:flex; align-items:center; gap:12px; } .range-setting output { min-width:40px; font-size:12px; }
 #try-floating { margin-top:16px; }
+.category-settings { margin:20px 0 8px; padding-top:12px; border-top:1px solid var(--line); }
+.category-settings h3 { margin:16px 0 10px; }
+.category-name-grid,.category-order-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+.category-name-grid label,.category-order-grid label { display:grid; gap:6px; color:var(--secondary); font-size:12px; }
+.category-name-grid input,.category-order-grid select { width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); }
 .settings-shortcuts { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:24px; font-size:13px; } .settings-shortcuts dd { margin:0; color:var(--secondary); }
-@media(max-width:760px) { #settings-page { grid-template-columns:1fr; height:calc(100vh - 64px); overflow:auto; } .settings-nav { padding:16px; } .settings-nav h1 { display:none; } .settings-nav nav { display:flex; flex-wrap:wrap; margin-top:8px; } .settings-content { padding:20px; overflow:visible; } .preference-row { gap:12px; flex-wrap:wrap; padding:12px 0; } .preference-row select { min-width:140px; } }
+:root[data-theme='dark'] body:not(.is-floating):not(.is-maximized)::after { border-color:var(--line); }
+@media(max-width:760px) { #settings-page { grid-template-columns:1fr; height:calc(100vh - 64px); overflow:auto; } .settings-nav { padding:16px; } .settings-nav h1 { display:none; } .settings-nav nav { display:flex; flex-wrap:wrap; margin-top:8px; } .settings-content { padding:20px; overflow:visible; } .preference-row { gap:12px; flex-wrap:wrap; padding:12px 0; } .preference-row select { min-width:140px; } .category-name-grid,.category-order-grid { grid-template-columns:1fr; } }

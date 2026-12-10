@@ -5,8 +5,23 @@
   --ink:#25252b; --secondary:#53535e; --muted:#70707a; --line:#e2e2e7;
   --accent:#6150a3; --accent-hover:#51418e; --soft:#f0edf7; --focus:#9b8bcb; --accent-border:#d6d0e4; --accent-track:#e6e2ef; --error:#a33c48;
   --ease:cubic-bezier(.22,1,.36,1);
+  --status-neutral-bg:#f0f1f4; --status-neutral-border:#a0a3af; --status-neutral-ink:#484b55;
+  --status-draft-bg:#e7ebf8; --status-draft-border:#818cf8; --status-draft-ink:#3730a3;
+  --status-warn-bg:#fbf0d6; --status-warn-border:#d99b27; --status-warn-ink:#7a4c05;
+  --status-final-bg:#e1f3e7; --status-final-border:#35a765; --status-final-ink:#166534;
+  color-scheme:light;
   font-family:'Noto Sans SC','Microsoft YaHei UI','Microsoft YaHei',sans-serif;
   font-size:14px; color:var(--ink); font-synthesis:none; line-break:strict; font-variant-numeric:tabular-nums;
+}
+:root[data-theme='dark'] {
+  --bg:#17181c; --surface:#22242a; --raised:#2c2f36;
+  --ink:#f0f0f3; --secondary:#c6c7cf; --muted:#9b9da8; --line:#3b3e47;
+  --error:#f0a3ad;
+  --status-neutral-bg:#30323a; --status-neutral-border:#777b88; --status-neutral-ink:#e1e2e8;
+  --status-draft-bg:#30334c; --status-draft-border:#9299ed; --status-draft-ink:#d4d7ff;
+  --status-warn-bg:#47391f; --status-warn-border:#d4a145; --status-warn-ink:#f8d89b;
+  --status-final-bg:#203c2d; --status-final-border:#4cb97b; --status-final-ink:#b8e9ca;
+  color-scheme:dark;
 }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }

@@ -16,3 +16,10 @@
 .main-drop > span { display:grid; place-items:center; color:var(--accent); }
 .main-drop > span svg { width:28px; height:28px; }
 .main-drop strong { max-width:100%; font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root[data-theme='dark'] .sector { fill:#2c2b35; }
+:root[data-theme='dark'] .sector.data { fill:#293640; } :root[data-theme='dark'] .sector.images { fill:#293a33; }
+:root[data-theme='dark'] .sector.references { fill:#3d3527; } :root[data-theme='dark'] .sector.versions { fill:#343044; }
+:root[data-theme='dark'] .sector.data:hover,:root[data-theme='dark'] .sector.data.drag-over { fill:#354a58; }
+:root[data-theme='dark'] .sector.images:hover,:root[data-theme='dark'] .sector.images.drag-over { fill:#355044; }
+:root[data-theme='dark'] .sector.references:hover,:root[data-theme='dark'] .sector.references.drag-over { fill:#51452f; }
+:root[data-theme='dark'] .sector.versions:hover,:root[data-theme='dark'] .sector.versions.drag-over { fill:#453d5c; }

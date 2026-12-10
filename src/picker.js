@@ -5,10 +5,22 @@ const accentPalettes = {
   green: ['#3d7057', '#305b46', '#edf3ef', '#78ab91', '#c7dcd0', '#ddebe3'],
   graphite: ['#494953', '#35353e', '#ededf0', '#8b8b96', '#d4d4dc', '#e4e4ea']
 };
-function applyAccent(name) {
-  const palette = accentPalettes[name] || accentPalettes.violet;
+const darkAccentPalettes = {
+  violet: ['#8673c6', '#9784d3', '#332d48', '#c7baf3', '#554b72', '#454052'],
+  blue: ['#4b8dad', '#62a1bf', '#233a46', '#9ac6d9', '#36586a', '#304752'],
+  green: ['#4d8b6d', '#63a17f', '#263c31', '#a2cfb6', '#3d5b4a', '#334a3e'],
+  graphite: ['#70717e', '#858692', '#34353d', '#bcbec8', '#50515b', '#41424a']
+};
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+let currentAccent = 'violet', currentTheme = 'system';
+function applyAppearance(accent = currentAccent, themeMode = currentTheme) {
+  currentAccent = accent || 'violet'; currentTheme = themeMode || 'system';
+  const dark = currentTheme === 'dark' || (currentTheme !== 'light' && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const palette = (dark ? darkAccentPalettes : accentPalettes)[currentAccent] || (dark ? darkAccentPalettes : accentPalettes).violet;
   ['--accent', '--accent-hover', '--soft', '--focus', '--accent-border', '--accent-track'].forEach((prop, i) => document.documentElement.style.setProperty(prop, palette[i]));
 }
+systemDark.addEventListener('change',()=>{if(currentTheme==='system')applyAppearance();});
 const labels = { main: '主文件', data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
 const icons = {
   main: '<path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/>',
@@ -19,7 +31,7 @@ const icons = {
   upload: '<path d="M5 16v5h14v-5M12 3v13m-5-8 5-5 5 5"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.main}</svg>`;
-const sectors = [{ key: 'data', angle: -90 }, { key: 'images', angle: 0 }, { key: 'references', angle: 90 }, { key: 'versions', angle: 180 }];
+let sectors = [{ key: 'data', angle: -90 }, { key: 'images', angle: 0 }, { key: 'references', angle: 90 }, { key: 'versions', angle: 180 }];
 const counts = { main: 0, data: 0, images: 0, references: 0, versions: 0 };
 let paths = [], busy = false, locked = false, hasContext = false, closeTimer, flashTimer;
 const point = (radius, angle) => { const rad = angle * Math.PI / 180; return [220 + radius * Math.cos(rad), 220 + radius * Math.sin(rad)]; };
@@ -156,11 +168,19 @@ document.addEventListener('contextmenu', event => {
   event.preventDefault();
   window.filePicker.invoke('cancel');
 });
+function applyContext(context) {
+  applyAppearance(context?.accent, context?.themeMode);
+  if (context?.categoryLabels) Object.assign(labels, context.categoryLabels);
+  if (Array.isArray(context?.categoryOrder) && context.categoryOrder.length === 4) {
+    const angles = [-90, 0, 90, 180];
+    sectors = context.categoryOrder.map((key,index)=>({key,angle:angles[index]}));
+  }
+}
 window.filePicker.onContext(context => {
   hasContext = true;
   clearTimeout(closeTimer);
   clearTimeout(flashTimer);
-  if (context?.accent) applyAccent(context.accent);
+  applyContext(context);
   paths = Array.isArray(context?.paths) ? context.paths.filter(Boolean) : [];
   Object.assign(counts, context?.counts || {});
   busy = false;

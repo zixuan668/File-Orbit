@@ -184,7 +184,11 @@ const bytes = raw => {
   const n = Number.isFinite(Number(raw)) && Number(raw) >= 0 ? Number(raw) : 0;
   return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
 };
-function makeReadme(manifest) { return require('./readme.cjs').render(manifest, { RELATIONS, STATUSES, escapeHtml, bytes }); }
+function makeReadme(manifest) {
+  const categoryLabels = manifest.categoryLabels && typeof manifest.categoryLabels === 'object' ? manifest.categoryLabels : {};
+  const relations = Object.fromEntries(Object.entries(RELATIONS).map(([key, info]) => [key, { ...info, label: key !== 'main' && typeof categoryLabels[key] === 'string' && categoryLabels[key].trim() ? categoryLabels[key].trim().slice(0, 12) : info.label }]));
+  return require('./readme.cjs').render(manifest, { RELATIONS: relations, STATUSES, escapeHtml, bytes });
+}
 const ALREADY_COMPRESSED_EXTS = new Set(['.zip', '.7z', '.rar', '.gz', '.tgz', '.bz2', '.xz', '.zst', '.mp4', '.m4v', '.mov', '.mkv', '.avi', '.webm', '.wmv', '.flv', '.mp3', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif', '.heic', '.docx', '.xlsx', '.pptx', '.epub', '.jar', '.whl']);
 function shouldStoreEntry(filename, mode = 'smart') {
   if (mode === 'store') return true;
@@ -203,6 +207,7 @@ async function exportBundle(raw, destination, onProgress = () => {}, options = {
   throwIfAborted();
   const sourceProject = validateProject(raw);
   const project = deliveryProject(sourceProject);
+  const categoryLabels = Object.fromEntries(Object.keys(RELATIONS).filter(key => key !== 'main').map(key => [key, typeof raw?.categoryLabels?.[key] === 'string' && raw.categoryLabels[key].trim() ? raw.categoryLabels[key].trim().slice(0, 12) : RELATIONS[key].label]));
   if (project.files.filter(f => f.relation === 'main').length !== 1) throw new Error('请先设置一个主文件。');
   const check = await preflight(project);
   if (check.missing.length) throw new Error(`以下文件已移动或无法读取：${check.missing.map(f => f.name).join('、')}。请重新定位或移除后导出。`);
@@ -210,7 +215,7 @@ async function exportBundle(raw, destination, onProgress = () => {}, options = {
   if (sourceProject.files.some(f => f.path.toLowerCase() === outputPath.toLowerCase())) throw new Error('导出位置不能覆盖项目中的原文件。');
   const scratch = await fsp.mkdtemp(path.join(os.tmpdir(), 'file-orbit-'));
   const partial = path.join(path.dirname(outputPath), `.file-orbit-${crypto.randomUUID()}.tmp`);
-  const manifest = { format: 'file-orbit-bundle', version: 1, title: project.title, description: project.description, createdAt: new Date().toISOString(), omittedHistory: sourceProject.files.length - project.files.length, files: [] };
+  const manifest = { format: 'file-orbit-bundle', version: 1, title: project.title, description: project.description, createdAt: new Date().toISOString(), omittedHistory: sourceProject.files.length - project.files.length, categoryLabels, files: [] };
   try {
     const plannedFiles = assignArchivePaths(project.files);
     for (const [index, file] of plannedFiles.entries()) {
@@ -230,7 +235,7 @@ async function exportBundle(raw, destination, onProgress = () => {}, options = {
       const after = await fsp.stat(file.path);
       const copied = await fsp.stat(snapshot);
       if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || copied.size !== stat.size) throw new Error(`“${file.name}”在打包过程中发生变化，请保存文件后重试。`);
-      manifest.files.push({ name: file.name, relation: file.relation, relationLabel: RELATIONS[file.relation].label, note: file.note, status: file.status, versionLabel: file.versionLabel, contributor: file.contributor, modifiedAt: new Date(stat.mtimeMs).toISOString(), size: copied.size, archivePath, sha256: hash.digest('hex') });
+      manifest.files.push({ name: file.name, relation: file.relation, relationLabel: categoryLabels[file.relation] || RELATIONS[file.relation].label, note: file.note, status: file.status, versionLabel: file.versionLabel, contributor: file.contributor, modifiedAt: new Date(stat.mtimeMs).toISOString(), size: copied.size, archivePath, sha256: hash.digest('hex') });
       onProgress({ percent: Math.round(((index + 1) / project.files.length) * 70), message: `正在整理 ${file.name}` });
     }
     throwIfAborted();

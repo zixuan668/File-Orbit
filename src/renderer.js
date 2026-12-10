@@ -20,7 +20,11 @@ const icons = {
   check: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
   external: '<path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
-  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+  chevron: '<path d="m7 10 5 5 5-5"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.main}</svg>`;
 const labels = { main: '主文件', data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
@@ -111,6 +115,8 @@ function updateCollectionStatus() {
 }
 function applyPreferences(next) {
   preferences = { ...preferences, ...next };
+  for (const key of ['data','images','references','versions']) labels[key] = preferences.categoryLabels?.[key] || ({data:'配套数据',images:'插图素材',references:'参考来源',versions:'历史版本'})[key];
+  document.querySelectorAll('#relation-filter option').forEach(option=>{if(labels[option.value])option.textContent=labels[option.value];});
   if(typeof applyPersonalization==='function') applyPersonalization();
   const floating = preferences.windowMode === 'floating';
   document.body.classList.toggle('is-floating', floating);
@@ -181,7 +187,8 @@ function sectorPath(start, end) {
   return `M${p[0]} A204 204 0 0 1 ${p[1]} L${p[2]} A105 105 0 0 0 ${p[3]} Z`;
 }
 function renderWheel() {
-  const sectors = [{ key: 'data', angle: -90 }, { key: 'images', angle: 0 }, { key: 'references', angle: 90 }, { key: 'versions', angle: 180 }];
+  const angles = [-90, 0, 90, 180];
+  const sectors = (preferences.categoryOrder || ['data','images','references','versions']).map((key,index)=>({key,angle:angles[index]}));
   $('#wheel').innerHTML = sectors.map(({ key, angle }) => {
     const [x, y] = point(155, angle), count = project.files.filter(f => f.relation === key).length;
     return `<g><path class="sector ${key}" d="${sectorPath(angle - 44, angle + 44)}" data-relation="${key}" role="button" tabindex="0" aria-label="添加${labels[key]}，已有${count}个文件"/><g transform="translate(${x - 12},${y - 30})" class="sector-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icons[key]}</svg></g><text class="sector-label" x="${x}" y="${y + 18}">${labels[key]}</text>${count ? `<text class="sector-sub" x="${x}" y="${y + 41}">${count} 个</text>` : ''}</g>`;
@@ -194,14 +201,16 @@ function renderWheel() {
 }
 function renderList() {
   const files = project.files.filter(f => (filter === 'all' || f.relation === filter) && `${f.name} ${f.note} ${f.versionLabel || ''} ${f.contributor || ''}`.toLowerCase().includes(query.toLowerCase()) && (!onlyUnfilled || !f.note.trim()) && (statusFilter === 'all' || (f.relation === 'versions' ? 'history' : (f.status || 'unspecified')) === statusFilter));
-  $('#list-title').innerHTML = `${filter === 'all' ? '全部材料' : labels[filter]} <span>${files.length}</span>`;
+  $('#list-title').innerHTML = `${filter === 'all' ? '全部材料' : esc(labels[filter])} <span>${files.length}</span>`;
   $('#file-list').innerHTML = files.length ? files.map(f => {
     const ext = fileExtLabel(f.name);
     const missing = missingIds.has(f.id);
     const changed = changedDiskMap.has(f.id);
-    const state = f.relation === 'versions' ? (project.includeHistory === false ? '历史版本 · 本次不交付' : '历史版本 · 仅供对照') : ({unspecified:'',draft:'草稿',needsChanges:'待修改',final:'已定稿'}[f.status] || '');
-    const meta = [state, f.versionLabel || '', changed ? '磁盘已更新' : ''].filter(Boolean).map(esc).join(' · ');
-    return `<div class="file-row ${f.id === selected ? 'selected' : ''} ${missing ? 'missing' : ''}" data-id="${esc(f.id)}" role="group" aria-label="${esc(f.name)}"><button class="file-select" aria-pressed="${f.id === selected}" aria-label="编辑 ${esc(f.name)} 的说明"><span class="file-badge" aria-hidden="true">${esc(ext)}</span><span class="file-info"><span class="file-name" title="${esc(f.name)}">${esc(f.name)}${missing ? '<span class="missing-tag">找不到</span>' : ''}</span><span class="file-note ${f.note.trim() ? '' : 'unfilled'}">${esc(f.note.trim() || '待写说明')}</span><span class="file-meta" ${!meta ? 'hidden' : ''}>${meta}</span></span><span class="file-category">${labels[f.relation]}</span></button><button class="file-open" data-open="${esc(f.id)}" aria-label="打开原文件 ${esc(f.name)}" title="打开原文件核对内容" ${missing ? 'disabled' : ''}>${icon('external')}</button><button class="file-remove" data-remove="${esc(f.id)}" aria-label="移除 ${esc(f.name)}" title="从项目移除，保留原文件">×</button></div>`;
+    const statusKey = f.relation === 'versions' ? 'history' : (f.status || 'unspecified');
+    const state = ({unspecified:'未标注',draft:'草稿',needsChanges:'待修改',final:'已定稿',history:project.includeHistory === false ? '历史版本 · 不交付' : '历史版本'})[statusKey];
+    const metaParts = [f.versionLabel || '', changed ? '磁盘已更新' : ''].filter(Boolean).map(esc);
+    const meta = `<span class="file-status-chip status-${statusKey}">${esc(state)}</span>${metaParts.length ? `<span>${metaParts.join(' · ')}</span>` : ''}`;
+    return `<div class="file-row status-${statusKey} ${f.id === selected ? 'selected' : ''} ${missing ? 'missing' : ''}" data-id="${esc(f.id)}" role="group" aria-label="${esc(f.name)}，${esc(state)}"><button class="file-select" aria-pressed="${f.id === selected}" aria-label="编辑 ${esc(f.name)} 的说明"><span class="file-badge" aria-hidden="true">${esc(ext)}</span><span class="file-info"><span class="file-name" title="${esc(f.name)}">${esc(f.name)}${missing ? '<span class="missing-tag">找不到</span>' : ''}</span><span class="file-note ${f.note.trim() ? '' : 'unfilled'}">${esc(f.note.trim() || '待写说明')}</span><span class="file-meta">${meta}</span></span><span class="file-category">${esc(labels[f.relation])}</span></button><button class="file-open" data-open="${esc(f.id)}" aria-label="打开原文件 ${esc(f.name)}" title="打开原文件核对内容" ${missing ? 'disabled' : ''}>${icon('external')}</button><button class="file-remove" data-remove="${esc(f.id)}" aria-label="移除 ${esc(f.name)}" title="从项目移除，保留原文件">${icon('close')}</button></div>`;
   }).join('') : `<div class="empty-list">${query || onlyUnfilled || statusFilter !== 'all' ? '没有匹配的材料' : '暂无材料'}</div>`;
 }
 async function openSourceFile(fileId) {
@@ -731,7 +740,16 @@ window.orbit.onFilesWatch(async data => {
 window.orbit.onOpenWorkspace(() => enterWorkspace());
 $('#help').innerHTML = icon('help');
 $('.workspace-icon').innerHTML = icon('folder'); $('#search-icon').innerHTML = icon('search');
-$('#help').onclick = () => openModal('使用 File Orbit', `<div class="modal-help"><p><b>后台悬浮球</b><br>默认启动后显示悬浮球，可在设置中更改启动方式。点击小球展开圆盘后才能拖入文件；再次点击小球或关闭窗口，会收回小球并继续后台运行。右键小球或托盘图标，选择“退出 File Orbit”才会彻底退出。在设置（顶部设置按钮）里可以切换“先收集，稍后填写说明”或“每次拖入后填写说明”。批量拖入时可逐个填写，也可跳过；拖完点击“进入工作区”统一编辑。软件会记住选择。</p><p><b>1. 设定阅读起点</b><br>将报告或其他主文件拖入圆心，也可以点击选择。一个交付包对应一个主文件。</p><p><b>2. 添加关联材料</b><br>把数据、图片、参考资料和历史版本拖到对应扇区；也可直接拖入整个文件夹。也可在资源管理器中选中文件后按 <kbd>Ctrl + 1</kbd>，鼠标位置会直接弹出圆形放入面板，点选要放入的部分即可，放完自动关闭。</p><p><b>3. 补齐标注</b><br>在设置中可切换圆盘或列表视图，点“集中写说明”批量补充用途，也可筛选待补说明。状态、版本号和整理人为选填；历史版本会单独标明。<br><br><b>4. 检查并交付</b><br>在设置中选择是否包含历史版本，点“交付检查”定位缺失文件和空说明。主文件处于草稿或待修改状态时会再次确认。先预览说明页，再导出 ZIP。接收者完整解压后打开「先看这里.html」，即可查看用途并打开文件，无需安装本软件。</p><p><b>项目与文件包有什么区别？</b><br>保存项目（.orbit）用于你以后继续编辑，只记录本地文件路径和说明，不包含原文件。导出的 ZIP 才包含可交付的原文件和说明。</p><p><b>快捷操作</b><br><kbd>Ctrl + 1</kbd> 或 <kbd>Ctrl + 7</kbd> 捕获资源管理器中选中的文件，弹出圆形放入面板。<br><kbd>Ctrl + Z</kbd> 撤销整理操作（编辑文本时保留系统撤销）。<br><kbd>Ctrl + S</kbd> 保存项目。<br><kbd>Ctrl + Alt + O</kbd> 展开拖放圆盘（已展开时聚焦）。顶部窗口按钮将当前窗口收回悬浮球。</p><p><b>设置</b><br>顶部设置按钮打开独立设置页，可调整视图、强调色、列表密度、悬浮工具和收集偏好。设置会立即生效并记住。</p><p>所有文件仅在本机处理；导出不会修改原文件。草稿自动保存。</p></div>`);
+function openHelpGuide(onboarding = false) {
+  const body = `<div class="guide"><p class="guide-intro">${onboarding ? '先用一分钟了解完整流程。你不需要记住所有按钮，按下面四步操作即可。' : '按“收集—整理—检查—交付”的顺序使用，原文件不会被修改。'}</p><div class="guide-steps"><section class="guide-step"><span>${icon('main')}</span><div><h3>1. 设定阅读起点</h3><p>点击悬浮球展开圆盘，将报告或主文档拖入圆心；也可以点击圆心选择文件。</p></div></section><section class="guide-step"><span>${icon('folder')}</span><div><h3>2. 放入关联材料</h3><p>把数据、图片、参考资料和历史版本拖到对应扇区。分类名称与位置可在“设置 → 悬浮工具”中自定义。</p></div></section><section class="guide-step"><span>${icon('check')}</span><div><h3>3. 补充说明并检查</h3><p>进入工作区，填写每份材料的用途和状态。使用“交付检查”处理缺失文件与空说明。</p></div></section><section class="guide-step"><span>${icon('export')}</span><div><h3>4. 选择交付方式</h3><p>导出 ZIP 适合离线发送；生成只读链接后，同一局域网的接收者可直接查看成果页。链接需要本软件保持运行。</p></div></section></div><details class="guide-more"><summary>快捷键与常见问题</summary><p><kbd>Ctrl + 1</kbd> / <kbd>Ctrl + 7</kbd> 放入资源管理器选中的文件；<kbd>Ctrl + S</kbd> 保存项目；<kbd>Ctrl + Z</kbd> 撤销整理。</p><p>“.orbit”项目只保存路径和说明，用于继续编辑；ZIP 才包含实际文件。只读链接使用生成时的快照，停止分享或退出软件后失效。</p><p>所有材料仅在本机处理，不会自动上传到第三方服务。夜间模式、分类名称和圆盘顺序均可在设置中调整。</p></details></div>`;
+  openModal(onboarding ? '欢迎使用 File Orbit' : '使用 File Orbit', body, onboarding ? '<button class="secondary" id="guide-later">稍后查看</button><button class="primary" id="onboarding-start">开始使用</button>' : '<button class="primary" id="guide-close">知道了</button>');
+  if (onboarding) {
+    $('#onboarding-start').onclick = () => $('#modal').close();
+    $('#guide-later').onclick = () => $('#modal').close();
+    $('#modal').addEventListener('close', () => { call('set-preferences', { onboardingSeen: true }).then(applyPreferences).catch(() => {}); }, { once: true });
+  } else $('#guide-close').onclick = () => $('#modal').close();
+}
+$('#help').onclick = () => openHelpGuide(false);
 window.orbit.onAssignFiles(async request => {
   await initialization;
   let payload;
@@ -739,6 +757,9 @@ window.orbit.onAssignFiles(async request => {
   catch (error) { payload = { requestId: request.requestId, ok: false, error: error.message || '放入失败，请重试。' }; }
   await call('assign-done', payload).catch(() => {});
 });
+$('#modal-close').innerHTML = icon('close');
+$('#new-menu-btn').innerHTML = icon('chevron');
+$('#open-menu-btn').innerHTML = icon('chevron');
 $('#modal-close').onclick = () => $('#modal').close();
 $('#modal').addEventListener('click', event => { if (event.target === $('#modal')) { const r = $('#modal').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('#modal').close(); } });
 document.addEventListener('keydown', event => {
@@ -768,6 +789,7 @@ window.addEventListener('beforeunload', event => {
     applyPreferences(result.preferences);
     await refreshMissing();
     render();
+    if (!preferences.onboardingSeen) setTimeout(() => openHelpGuide(true), 250);
     if (result.warning) toast(result.warning, true);
     else if (missingIds.size) toast(`有 ${missingIds.size} 个原文件找不到，可在工作区重新定位`, true);
   } catch (error) { render(); toast(error.message, true); }
