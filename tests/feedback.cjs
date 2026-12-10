@@ -29,7 +29,7 @@ async function run() {
     await page.locator('#guide-prev').waitFor({ state: 'visible' });
     assert.match(await page.locator('.guide-title').innerText(), /主文件/);
     await page.locator('#guide-skip').click();
-    await page.waitForFunction(() => preferences.onboardingSeen === true);
+    await page.waitForFunction(() => preferences.onboardingSeen === true && preferences.onboardingVersion === 7);
 
     await page.locator('#settings').click();
     await page.locator('[data-preference="themeMode"]').selectOption('dark');

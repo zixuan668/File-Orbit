@@ -8,6 +8,8 @@ const { ShareManager } = require('./share.cjs');
 
 if (process.env.FILE_ORBIT_TEST_DATA) app.setPath('userData', process.env.FILE_ORBIT_TEST_DATA);
 const shares = new ShareManager(path.join(app.getPath('userData'), 'shares'));
+// 引导内容的版本号。引导结构发生实质变化时递增，老用户升级后会重新看到新版引导。
+const GUIDE_VERSION = 7;
 const DEFAULT_CATEGORY_LABELS = { data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
 const DEFAULT_CATEGORY_ORDER = ['data', 'images', 'references', 'versions'];
 const DEFAULT_SHORTCUTS = { capture: 'CommandOrControl+1', captureAlt: 'CommandOrControl+7', panel: 'CommandOrControl+Alt+O', save: 'CommandOrControl+S', undo: 'CommandOrControl+Z' };
@@ -41,7 +43,7 @@ function normalizeCategoryOrder(value) {
   return Array.isArray(value) && value.length === 4 && new Set(value).size === 4 && value.every(key => DEFAULT_CATEGORY_ORDER.includes(key)) ? [...value] : [...DEFAULT_CATEGORY_ORDER];
 }
 let win, busy = false, draftQueue = Promise.resolve(), settingsQueue = Promise.resolve(), closeReady = false;
-let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballOpacity: 1, startupMode: 'workspace', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], shortcuts: { ...DEFAULT_SHORTCUTS }, recentProjects: [] };
+let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballOpacity: 1, startupMode: 'workspace', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, onboardingVersion: 0, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], shortcuts: { ...DEFAULT_SHORTCUTS }, recentProjects: [] };
 let workspaceBounds = null, floatingBounds = null;
 let ballWindow, tray, dragOrigin = null, exitRequested = false;
 let activeExportAbort = null, watchTimer = null, watchedFiles = [], watchChecking = false, lastWatchSignature = '', watchDebounce = null;
@@ -591,7 +593,7 @@ handle('bootstrap', async () => {
   catch (error) { if (error.code !== 'ENOENT') warning = '上次的草稿无法读取。你仍可以打开之前保存的 .orbit 项目。'; }
   pickerCounts = countFiles(project);
   setWatchedProject(project);
-  return { project, warning, relations: RELATIONS, preferences: { ...preferences } };
+  return { project, warning, relations: RELATIONS, guideVersion: GUIDE_VERSION, preferences: { ...preferences } };
 });
 handle('open-picker', paths => openPicker(paths));
 handle('set-window-mode', setWindowMode);
@@ -601,6 +603,7 @@ handle('set-preferences', async changes => {
   const updated = {...preferences, categoryLabels: {...preferences.categoryLabels}, categoryOrder: [...preferences.categoryOrder], shortcuts: {...preferences.shortcuts}};
   for (const [key,value] of Object.entries(changes)) {
     if (preferenceOptions[key]?.includes(value)) updated[key]=value;
+    else if(key==='onboardingVersion' && Number.isFinite(value) && value>=0) updated[key]=value;
     else if (['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen'].includes(key) && typeof value==='boolean') updated[key]=value;
     else if(key==='ballOpacity' && Number.isFinite(value) && value>=.6 && value<=1) updated[key]=value;
     else if(key==='categoryLabels') {
@@ -890,6 +893,7 @@ if (!hasInstanceLock) {
       const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
       for(const [key,options] of Object.entries(preferenceOptions)) if(options.includes(saved[key]))preferences[key]=saved[key];
       for(const key of ['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen'])if(typeof saved[key]==='boolean')preferences[key]=saved[key];
+      if(Number.isFinite(saved.onboardingVersion))preferences.onboardingVersion=saved.onboardingVersion;
       if(Number.isFinite(saved.ballOpacity)&&saved.ballOpacity>=.6&&saved.ballOpacity<=1)preferences.ballOpacity=saved.ballOpacity;
       preferences.categoryLabels=normalizeCategoryLabels(saved.categoryLabels);
       preferences.categoryOrder=normalizeCategoryOrder(saved.categoryOrder);
@@ -906,7 +910,7 @@ if (!hasInstanceLock) {
     try {
       await createWindow();
       // 首次启动直接进入工作区并铺满屏幕，随后由渲染进程弹出完整的新手引导。
-      const firstRun = preferences.onboardingSeen !== true;
+      const firstRun = preferences.onboardingVersion !== GUIDE_VERSION;
       const startupMode = process.env.FILE_ORBIT_TEST_STARTUP || (process.argv.includes('--workspace') ? 'workspace' : firstRun ? 'workspace' : preferences.startupMode);
       // 'ball' is the default state right after createWindow; only floating/workspace need an explicit switch.
       if (startupMode !== 'ball') await setWindowMode(startupMode);

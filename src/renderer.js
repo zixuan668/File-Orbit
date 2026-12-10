@@ -834,7 +834,7 @@ function guideWheel(mode) {
     <text class="guide-core-sub" x="160" y="176" text-anchor="middle">阅读起点</text>
   </svg><p class="guide-figure-note">${mode === 'main' ? '第一步只有圆心需要有内容' : '圆心 + 四个方向各放一类材料'}</p></div>`;
 }
-let guideStep = 0, guideOnboarding = false;
+let guideStep = 0, guideOnboarding = false, guideVersionRequired = 0;
 function renderGuide() {
   const step = GUIDE_STEPS[guideStep], last = guideStep === GUIDE_STEPS.length - 1;
   const host = $('#guide');
@@ -854,7 +854,7 @@ function renderGuide() {
 }
 function closeGuide(markSeen) {
   $('#modal').close();
-  if (markSeen && guideOnboarding) call('set-preferences', { onboardingSeen: true }).then(applyPreferences).catch(() => {});
+  if (markSeen && guideOnboarding) call('set-preferences', { onboardingSeen: true, onboardingVersion: guideVersionRequired }).then(applyPreferences).catch(() => {});
   guideOnboarding = false;
 }
 function openHelpGuide(onboarding = false) {
@@ -934,10 +934,11 @@ window.addEventListener('beforeunload', event => {
   try {
     const result = await call('bootstrap');
     project = result.project;
+    guideVersionRequired = result.guideVersion || 1;
     applyPreferences(result.preferences);
     await refreshMissing();
     render();
-    if (!preferences.onboardingSeen) setTimeout(() => openHelpGuide(true), 250);
+    if (preferences.onboardingVersion !== guideVersionRequired) setTimeout(() => openHelpGuide(true), 250);
     if (result.warning) toast(result.warning, true);
     else if (missingIds.size) toast(`有 ${missingIds.size} 个原文件找不到，可在工作区重新定位`, true);
   } catch (error) { render(); toast(error.message, true); }
