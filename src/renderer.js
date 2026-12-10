@@ -743,67 +743,49 @@ window.orbit.onOpenWorkspace(() => enterWorkspace());
 $('#help').innerHTML = icon('help');
 $('.workspace-icon').innerHTML = icon('folder'); $('#search-icon').innerHTML = icon('search');
 const GUIDE_STEPS = [
-  {
-    nav: '总览',
-    title: 'File Orbit 帮你把一次交付打包清楚',
-    lead: '它不只是一个压缩工具。文件发出去以后，对方能看懂先看哪份、每份材料做什么用、哪一版才是最终稿。',
-    body: () => `<div class="guide-points">
-      <div class="guide-point"><strong>一个圆心，四种关联</strong><p>主文件放在圆心，其余材料按用途放在四周，文件之间的关系第一次被记录下来。</p></div>
-      <div class="guide-point"><strong>说明跟着文件一起走</strong><p>用途、状态、版本号、整理人都会写进交付包，接收者打开就能看到。</p></div>
-      <div class="guide-point"><strong>原文件不会被改动</strong><p>软件只读取路径和内容快照，整理、导出、分享都不会修改你的原始文件。</p></div>
-    </div>`
-  },
-  {
-    nav: '放主文件',
-    title: '第一步：把主文件放进圆心',
-    lead: '主文件是接收者应该最先打开的那一份，比如课程报告、方案文档或论文正文。',
-    body: () => `${guideWheel('main')}<div class="guide-points">
-      <div class="guide-point"><strong>怎么放</strong><p>在圆盘上点击圆心选择文件，也可以直接从资源管理器把文件拖到圆心。</p></div>
-      <div class="guide-point"><strong>只有一份</strong><p>主文件只能有一个。换成新主文件时，旧主文件会自动归到“历史版本”，不会被删除。</p></div>
-    </div><p class="guide-note">主文件不等于“已定稿”。它只表示阅读起点，是否定稿由后面的状态标记决定。</p>`
-  },
-  {
-    nav: '放关联材料',
-    title: '第二步：把配套材料放到四周',
-    lead: '圆盘四个方向各代表一类材料，点击扇区选择文件，或把文件拖进对应扇区。',
-    body: () => `${guideWheel('all')}<div class="guide-points">
-      <div class="guide-point"><strong>四个分类分别放什么</strong><p>${esc(preferences.categoryLabels?.data || '配套数据')}：表格与数据集；${esc(preferences.categoryLabels?.images || '插图素材')}：截图与设计稿；${esc(preferences.categoryLabels?.references || '参考来源')}：文献与原始资料；${esc(preferences.categoryLabels?.versions || '历史版本')}：旧稿与备份。</p></div>
-      <div class="guide-point"><strong>名字和方向都能改</strong><p>如果这四个分类不符合你的习惯，可以在“设置 → 悬浮工具 → 圆盘上的四个分类”里改名、换方向，旁边有实时预览。</p></div>
-    </div><p class="guide-note">同一个文件重复添加会被识别并提示，不会产生两份副本。</p>`
-  },
-  {
-    nav: '说明与状态',
-    title: '第三步：给每份材料补一句说明',
-    lead: '说明是接收者最需要的信息。进入工作区后，点选任意材料即可填写用途、状态、版本号和整理人。',
-    body: () => `<div class="guide-status">${[['未标注', '还没写用途，交付检查会提醒'], ['草稿', '内容还会改，先别当最终版'], ['待修改', '已发现问题，需要再改一版'], ['已定稿', '可以交付的最终版本'], ['历史版本', '保留备查，默认不打包']].map(([label, text]) => `<div class="guide-status-row"><span class="status-chip status-${({ '未标注': 'unspecified', '草稿': 'draft', '待修改': 'needsChanges', '已定稿': 'final', '历史版本': 'history' })[label]}">${label}</span><span>${text}</span></div>`).join('')}</div><div class="guide-points">
-      <div class="guide-point"><strong>不想一份份写</strong><p>用“集中写说明”可以一次处理多份材料，还能只看待补说明的条目。</p></div>
-      <div class="guide-point"><strong>写错了</strong><p>Ctrl + Z 或“撤销”按钮可以回退整理操作，最多 50 步。</p></div>
-    </div>`
-  },
-  {
-    nav: '悬浮球',
-    title: '随时收起，也随时叫回来',
-    lead: '点右上角的“收起”按钮，软件会缩成一枚悬浮球留在桌面上；点一下悬浮球，圆盘就会在鼠标旁边展开。',
-    body: () => `<div class="guide-flow"><span class="guide-pill">悬浮球</span><span class="guide-arrow">→</span><span class="guide-pill">悬浮圆盘</span><span class="guide-arrow">→</span><span class="guide-pill">工作区</span></div><div class="guide-points">
-      <div class="guide-point"><strong>打开时显示成什么，可以自己定</strong><p>进入“设置 → 悬浮工具 → 启动时打开”，可以选择启动后直接显示桌面悬浮球、悬浮圆盘，或者工作区。</p></div>
-      <div class="guide-point"><strong>圆盘也能调</strong><p>同一页还能改圆盘大小、是否始终置顶、悬浮球不透明度。</p></div>
-    </div><button class="secondary" id="guide-open-startup">现在去设置启动方式</button>`
-  },
-  {
-    nav: '交付',
-    title: '第四步：检查后交付',
-    lead: '填好说明，先点“交付检查”，确认主文件、缺失文件和空说明都处理完，再选择交付方式。',
-    body: () => `<div class="guide-options">
-      <div class="guide-option"><strong>导出文件包（ZIP）</strong><p>包含全部材料、“先看这里.html”说明页和文件清单，适合发给任何人，离线也能看。推荐用于正式提交。</p></div>
-      <div class="guide-option"><strong>生成只读链接</strong><p>同一局域网内的人可以直接打开成果页并下载材料，不用安装软件。需要本软件保持运行，停止分享或退出后失效。</p></div>
-    </div><p class="guide-note">只读链接不是互联网公开链接。跨网络、长期保存或需要留档时，请使用 ZIP 文件包。</p>`
-  },
-  {
-    nav: '设置与快捷键',
-    title: '几个值得先知道的快捷键',
-    lead: '下面这些都可以在“设置 → 数据与快捷键”里改成你习惯的组合。修改后立即生效。',
-    body: () => `<div class="guide-keys">${[['放入选中的文件', preferences.shortcuts?.capture], ['展开 / 收起圆盘', preferences.shortcuts?.panel], ['保存项目', preferences.shortcuts?.save], ['撤销整理', preferences.shortcuts?.undo]].map(([label, accelerator]) => `<div class="guide-key-row"><span>${label}</span><kbd>${esc(formatShortcut(accelerator))}</kbd></div>`).join('')}</div><p class="guide-note">首次使用时建议先放一份主文件试试。所有操作都能撤销，不会改动原文件。</p>`
-  }
+  { id: 'overview', kicker:'第 1 步 · 这是做什么的', title:'把「交作业」变成一件有清单的事', lead:'File Orbit 不是网盘，也不是压缩工具的替代品。它解决的是：你交出去的东西，对方能不能不看聊天记录就弄明白。', body:()=>`
+    <div class="guide-example"><span class="guide-example-label">一个典型场景</span><p>你要交一份课程设计：报告是主文件，但还涉及数据表、界面截图、参考文献和两个历史版本。直接微信发一堆文件，对方很难知道哪个是最终版、数据对应哪张表。</p><p>用 File Orbit 整理后，对方拿到一个 ZIP：主文件在根目录，材料按四类分文件夹，每个文件旁边都有你写的说明和状态，另附一页完整清单。</p></div>
+    <div class="guide-flow"><span>放入文件</span><i>→</i><span>写清说明</span><i>→</i><span>标好状态</span><i>→</i><span>导出交付</span></div>
+    <p class="guide-note">整个过程不需要注册或上传服务器，文件只在你自己的电脑上读取，ZIP 也在本机生成。</p>` },
+  { id: 'map', kicker:'第 2 步 · 先认识界面', title:'六个入口，之后每一步都会用到', lead:'引导是盖在软件上方的一层说明。关掉它之后，下面这些按钮就在你眼前，不知道在哪时回到这一步对照即可。', body:()=>`
+    <div class="guide-map">
+      <div><kbd>中央圆盘</kbd><p>中心放主文件，四个扇区放材料。点击打开选择框，也可以把文件直接拖进去。</p></div>
+      <div><kbd>左侧分类栏</kbd><p>按主文件、配套数据等分类查看；点「全部材料」回到完整清单，右侧数字是每类的文件数。</p></div>
+      <div><kbd>中间列表</kbd><p>点任意一个文件即可编辑。上方有搜索、智能分类、添加文件、集中写说明，以及状态和分类筛选。</p></div>
+      <div><kbd>右侧 交付信息</kbd><p>填写文件包名称和「给接收者的话」，选中文件后在这里写说明、改状态；下方是交付检查与导出文件包。</p></div>
+      <div><kbd>顶部 保存项目</kbd><p>保存为 .orbit 文件，下次通过「打开项目」继续整理，快捷键 Ctrl+S。</p></div>
+      <div><kbd>右上角图标</kbd><p>依次是设置、收起为悬浮球、使用帮助（问号）、最大化和关闭。点问号可随时重看这份引导。</p></div>
+    </div>` },
+  { id: 'main', kicker:'第 3 步 · 先放主文件', title:'主文件只有一份：对方首先要打开的那个', lead:'主文件是这次交付的成果本体，放在圆盘中心。ZIP 里它位于最外层，打开压缩包第一眼就能看到。', body:()=>`
+    <div class="guide-how"><span class="guide-how-label">怎么做</span><ol><li>点击圆盘中心的「拖入主文件」区域，会打开系统文件选择框。</li><li>选中文件即可。也可以从资源管理器把文件直接拖到圆盘中心。</li><li>选好后主文件出现在列表里，点它就能在右侧写说明、改状态。</li></ol></div>
+    <div class="guide-example"><span class="guide-example-label">举个例子</span><p>这次交课程设计，主文件就选 <b>课程设计报告.docx</b>。如果之后改了报告，重新放入新版本即可，旧版本会自动进入「历史版本」分区，不会被删掉。</p></div>
+    <p class="guide-note">只支持一份主文件。多份并列的成果，可以把其中一份作为主文件，其余放到合适的材料分区并写明关系。</p>`, action:{ id:'pick-main', label:'现在就选择主文件' } },
+  { id: 'relations', kicker:'第 4 步 · 再放配套材料', title:'四个分区，按「它起什么作用」来放', lead:'不用纠结文件格式，按用途归类即可。拿不准就放最接近的一类，说明里写清楚，对方一样能看懂。', body:()=>`
+    <div class="guide-grid"><article><h4>配套数据</h4><p>支撑结论的原始材料</p><span>例如：统计表.csv、调研问卷结果.xlsx、实验记录.json</span></article><article><h4>插图素材</h4><p>报告里用到的图</p><span>例如：系统架构图.png、界面截图、流程图.svg</span></article><article><h4>参考来源</h4><p>引用与依据</p><span>例如：参考文献.pdf、需求文档、引用的规范链接说明</span></article><article><h4>历史版本</h4><p>需要保留的过程稿</p><span>例如：报告_v1.docx、上一版方案。通常不必放进最终 ZIP</span></article></div>
+    <div class="guide-how"><span class="guide-how-label">怎么做</span><ol><li>点击圆盘对应扇区，在弹出的选择框里选一个或多个文件。</li><li>或点列表上方的「添加文件」；文件较多时可用「智能分类」，按类型和文件名自动分到四类，再手动调整。</li><li>资源管理器里选中文件后，按 Ctrl+1 也能直接弹出放入窗口。</li></ol></div>
+    <p class="guide-note">分区名称和位置都可以在「设置 → 圆盘分类」里改，例如把「配套数据」改成「实验数据」，四个分区会同步更新。</p>` },
+  { id: 'descriptions', kicker:'第 5 步 · 写说明', title:'说明要回答：这是什么、和主文件什么关系', lead:'这是 File Orbit 最核心的一步。没有说明的材料，对方只能猜；写清楚的材料，对方才知道该不该打开、怎么看。', body:()=>`
+    <div class="guide-example"><span class="guide-example-label">可以直接参考的写法</span><p>文件：统计表.csv<br>说明：「第三章 3.2 节图表的原始数据，共 214 条样本，已去除无效问卷。可用 Excel 打开，第一行为字段名。」</p><p>文件：系统架构图.png<br>说明：「对应报告图 4-1，展示前后端交互。最新版本，以这一张为准。」</p></div>
+    <div class="guide-how"><span class="guide-how-label">怎么做</span><ol><li>在中间列表点击一个文件，右侧「交付信息」下方会出现它的编辑区。</li><li>「用途说明」写这个文件本身；「给接收者的话」在右侧交付信息面板顶部，写给整个交付。</li><li>材料多时，点列表上方的「集中写说明」逐个补齐；勾选「只看待补说明」可以只看还没写的。</li></ol></div>
+    <p class="guide-note">输入框会随内容自动变高，写长说明不用在两条高的小框里滚动。</p>` },
+  { id: 'status', kicker:'第 6 步 · 标状态', title:'状态告诉对方：这份东西能不能直接用', lead:'状态不是给自己看的标记，而是给接收者的判断依据。导出前建议把要交付的文件都确认到「已定稿」。', body:()=>`
+    <div class="guide-status-table"><div><span class="status-chip">未标注</span><p>刚放进来还没处理，导出前最好逐一确认</p></div><div><span class="status-chip status-draft">草稿</span><p>还在写，内容不完整，不建议作为最终成果交付</p></div><div><span class="status-chip status-needsChanges">待修改</span><p>已有人看过，但还有需要调整的地方</p></div><div><span class="status-chip status-final">已定稿</span><p>这次交付要用的版本。主文件未标为已定稿时，交付检查会提醒你</p></div></div>
+    <p class="guide-note">「历史版本」不是状态，而是独立分区：被替换的旧主文件会自动归到这里；是否随本次交付打包，由「设置 → 收集与交付 → 当前项目包含历史版本」控制。</p>
+    <div class="guide-how"><span class="guide-how-label">怎么做</span><ol><li>点选文件，在右侧编辑区的「文件状态」一行点选即可。</li><li>文件多时用列表上方的「状态」下拉筛选，先把「待修改」和「未标注」逐个处理掉。</li><li>「只看待补说明」和状态筛选可以一起用，快速找出还没整理完的文件。</li></ol></div>` },
+  { id: 'floating', kicker:'第 7 步 · 悬浮球与窗口', title:'三种窗口形态，按你当下的工作切换', lead:'整理文件时用工作区，临时放文件时用悬浮球，需要看清分区时展开悬浮圆盘。它们操作的是同一份项目。', body:()=>`
+    <div class="guide-flow"><span>拖文件到球上放入</span><i>→</i><span>点击展开圆盘</span><i>→</i><span>选择分区</span></div>
+    <div class="guide-grid"><article><h4>桌面悬浮球</h4><p>最小的常驻入口</p><span>拖动文件到球上即可放入；点击展开圆盘，右键可打开详细工作区、放入选中文件或退出软件。</span></article><article><h4>悬浮圆盘</h4><p>点击球后展开</p><span>显示完整四分区，可拖拽或点击放入，也能自定义它的打开位置。</span></article></div>
+    <div class="guide-how"><span class="guide-how-label">建议你设置一次</span><ol><li>打开「设置 → 悬浮工具」。</li><li>「启动时打开」可选：桌面悬浮球 / 悬浮圆盘 / 工作区。首次使用推荐工作区，熟悉后再改成悬浮球。</li><li>置顶开关决定悬浮球是否始终显示在其它窗口之上。</li></ol></div>`, action:{ id:'startup', label:'现在去设置启动方式' } },
+  { id: 'export', kicker:'第 8 步 · 检查并导出', title:'导出前先看检查结果，别带着空说明交付', lead:'左侧「交付」里集成了完整性检查和导出。检查不会阻止你导出，但会把问题列清楚，由你决定是否处理。', body:()=>`
+    <div class="guide-how"><span class="guide-how-label">怎么做</span><ol><li>点右侧「交付检查」，系统会列出缺少主文件、说明为空、原文件无法读取等问题。</li><li>检查不会强行拦住你：可以返回逐项处理，也可以确认后保留空说明继续。</li><li>点「导出文件包」选择保存位置，得到可直接发送的 ZIP；「预览说明页」可以先看看对方收到的清单长什么样。</li></ol></div>
+    <div class="guide-example"><span class="guide-example-label">ZIP 里有什么</span><p>根目录是主文件；材料按四个分类文件夹存放；另有「先看这里.html」和 README.txt，包含文件清单、每份材料的说明与状态。对方完整解压后双击 HTML 即可查看，不需要安装任何软件。</p></div>
+    <p class="guide-note">只读链接是另一种临时分享方式：同一局域网内打开快照，只读、不能修改你的项目，关闭软件后链接即失效；跨网络或长期交付请用 ZIP。</p>`, action:{ id:'handoff', label:'打开交付检查看看' } },
+  { id: 'save', kicker:'第 9 步 · 保存与下次继续', title:'项目自动保存草稿，也可以存成 .orbit 带走', lead:'你不需要担心中途关掉软件。工作区会自动保存草稿，下次打开会恢复；要换电脑或备份时，再显式保存项目文件。', body:()=>`
+    <div class="guide-grid"><article><h4>自动草稿</h4><p>无需手动操作</p><span>放入文件、改说明、改状态都会记录。正常关闭软件后再次打开，会恢复上次的项目。</span></article><article><h4>保存项目（Ctrl+S）</h4><p>生成 .orbit 文件</p><span>它记录文件位置、分区、说明和状态，不包含文件本体。换电脑时建议直接导出 ZIP。</span></article></div>
+    <div class="guide-how"><span class="guide-how-label">下次怎么继续</span><ol><li>打开软件，草稿会自动恢复；也可以点顶部「打开项目」载入 .orbit 文件。</li><li>如果原文件被移动或改名，点它后选「重新定位文件」即可，说明和状态不会丢。</li><li>「打开项目」旁的下拉箭头里有最近项目，可以快速回到之前的整理。</li></ol></div>` },
+  { id: 'shortcuts', kicker:'第 10 步 · 快捷键与常见问题', title:'快捷键可以改，遇到问题先看这里', lead:'以下都是默认值，和系统或其它软件冲突时，到「设置 → 快捷键」点击按键框，按下新组合即可保存。', body:()=>`
+    <div class="guide-keys"><div class="guide-key-row"><kbd>Ctrl+1</kbd><span>放入资源管理器选中的文件</span></div><div class="guide-key-row"><kbd>Ctrl+Alt+O</kbd><span>展开 / 收起悬浮圆盘</span></div><div class="guide-key-row"><kbd>Ctrl+S</kbd><span>保存项目</span></div><div class="guide-key-row"><kbd>Ctrl+Z</kbd><span>撤销最近一次整理操作</span></div><div class="guide-key-row"><kbd>← / →</kbd><span>在这份引导里切换步骤</span></div></div>
+    <div class="guide-faq"><details open><summary>文件会被上传到云端吗？</summary><p>不会。File Orbit 只在你本机读取和整理，ZIP 也在本机生成。只有你自己把 ZIP 发给别人，对方才会收到。</p></details><details><summary>整理后原文件会被移动或删除吗？</summary><p>不会。放入只是记录文件的位置，原文件仍在原处。只有你手动移除某一项，它才会离开清单，原文件同样不受影响。</p></details><details><summary>历史版本要不要一起交？</summary><p>一般不用。在「设置 → 收集与交付」里取消勾选「当前项目包含历史版本」，ZIP 会更干净；需要展示修改过程时再打开。</p></details><details><summary>从哪里重新打开这份引导？</summary><p>点主界面右上角的问号按钮即可，不影响当前项目。引导内容更新后，升级版本也会自动重新展示一次。</p></details></div>`, action:{ id:'shortcuts', label:'去设置里改快捷键' } }
 ];
 function formatShortcut(accelerator) {
   if (!accelerator) return '未设置';
@@ -834,22 +816,34 @@ function guideWheel(mode) {
     <text class="guide-core-sub" x="160" y="176" text-anchor="middle">阅读起点</text>
   </svg><p class="guide-figure-note">${mode === 'main' ? '第一步只有圆心需要有内容' : '圆心 + 四个方向各放一类材料'}</p></div>`;
 }
+const GUIDE_NAV = ['总览', '界面入口', '主文件', '关联材料', '写说明', '标状态', '悬浮球', '检查导出', '保存继续', '快捷键'];
 let guideStep = 0, guideOnboarding = false, guideVersionRequired = 0;
 function renderGuide() {
   const step = GUIDE_STEPS[guideStep], last = guideStep === GUIDE_STEPS.length - 1;
   const host = $('#guide');
   if (!host) return;
-  host.innerHTML = `<ol class="guide-progress" aria-label="引导进度">${GUIDE_STEPS.map((item, index) => `<li class="${index === guideStep ? 'active' : ''} ${index < guideStep ? 'done' : ''}"><span>${index + 1}</span><em>${item.nav}</em></li>`).join('')}</ol>
+  host.innerHTML = `<ol class="guide-progress" aria-label="引导进度">${GUIDE_STEPS.map((item, index) => `<li class="${index === guideStep ? 'active' : ''} ${index < guideStep ? 'done' : ''}"><span>${index + 1}</span><em>${GUIDE_NAV[index] || ''}</em></li>`).join('')}</ol>
     <div class="guide-body"><p class="guide-kicker">第 ${guideStep + 1} / ${GUIDE_STEPS.length} 步</p><h3 class="guide-title">${esc(step.title)}</h3><p class="guide-lead">${esc(step.lead)}</p>${step.body()}</div>`;
   $('#modal-actions').innerHTML = `${guideStep > 0 ? '<button class="secondary" id="guide-prev">上一步</button>' : ''}<button class="secondary" id="guide-skip">跳过引导</button><button class="primary" id="guide-next">${last ? '开始使用' : '下一步'}</button>`;
   if ($('#guide-prev')) $('#guide-prev').onclick = () => { guideStep = Math.max(0, guideStep - 1); renderGuide(); };
   $('#guide-skip').onclick = () => closeGuide(true);
   $('#guide-next').onclick = () => { if (last) closeGuide(true); else { guideStep += 1; renderGuide(); } };
-  if ($('#guide-open-startup')) $('#guide-open-startup').onclick = async () => {
-    closeGuide(true);
-    await openSettings().catch(error => toast(error.message, true));
-    $('#settings-floating')?.scrollIntoView({ block: 'start' });
-  };
+  if (step.action) {
+    const button = document.createElement('button');
+    button.className = 'secondary guide-action';
+    button.id = `guide-action-${step.action.id}`;
+    button.textContent = step.action.label;
+    $('#modal-actions').prepend(button);
+    button.onclick = async () => {
+      closeGuide(true);
+      try {
+        if (step.action.id === 'pick-main') { await enterWorkspace(); $('#main-drop').click(); }
+        else if (step.action.id === 'handoff') { await enterWorkspace(); $('#check-handoff').click(); }
+        else if (step.action.id === 'startup') { await openSettings(); $('#settings-floating')?.scrollIntoView({ block: 'start' }); }
+        else if (step.action.id === 'shortcuts') { await openSettings(); $('#settings-storage')?.scrollIntoView({ block: 'start' }); }
+      } catch (error) { toast(error.message, true); }
+    };
+  }
   $('#modal-body').scrollTop = 0;
 }
 function closeGuide(markSeen) {

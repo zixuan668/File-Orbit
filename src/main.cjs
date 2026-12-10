@@ -9,7 +9,7 @@ const { ShareManager } = require('./share.cjs');
 if (process.env.FILE_ORBIT_TEST_DATA) app.setPath('userData', process.env.FILE_ORBIT_TEST_DATA);
 const shares = new ShareManager(path.join(app.getPath('userData'), 'shares'));
 // 引导内容的版本号。引导结构发生实质变化时递增，老用户升级后会重新看到新版引导。
-const GUIDE_VERSION = 7;
+const GUIDE_VERSION = 8;
 const DEFAULT_CATEGORY_LABELS = { data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
 const DEFAULT_CATEGORY_ORDER = ['data', 'images', 'references', 'versions'];
 const DEFAULT_SHORTCUTS = { capture: 'CommandOrControl+1', captureAlt: 'CommandOrControl+7', panel: 'CommandOrControl+Alt+O', save: 'CommandOrControl+S', undo: 'CommandOrControl+Z' };
