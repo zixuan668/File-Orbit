@@ -228,8 +228,9 @@ function renderEditor() {
   const missing = missingIds.has(file.id);
   const phrases = [...new Set([...(quickNotes[file.relation] || []), ...(templateQuickNotes[file.relation] || [])])];
   const chips = phrases.map(text => `<button type="button" class="note-chip" data-chip="${esc(text)}">${esc(text)}</button>`).join('');
-  $('#file-editor').innerHTML = `<div class="editor-head"><div class="editor-filename" title="${esc(file.path)}">${esc(file.name)}</div><button type="button" class="secondary" id="open-source-file" title="用系统默认程序打开原文件" ${missing ? 'disabled' : ''}>${icon('external')}打开</button></div>${missing ? '<p class="missing-hint">原文件已移动、改名或无法读取。重新定位后保留说明与关系。</p><button class="secondary wide" id="relink-file">重新定位文件</button>' : ''}${changedDiskMap.has(file.id) ? '<p class="changed-hint">已同步磁盘上的最新文件体积与修改时间。</p>' : ''}<label class="field">文件关系<select id="file-relation">${Object.entries(labels).map(([key, label]) => `<option value="${key}" ${file.relation === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label class="field">用途说明<textarea id="file-note" rows="3" maxlength="4000" placeholder="填写用途">${esc(file.note)}</textarea></label><div class="note-chips" aria-label="快捷用途短语">${chips}</div>${file.relation === 'main' ? '<button class="secondary wide" id="replace-main">更换主文件</button>' : ''}`;
+  $('#file-editor').innerHTML = `<div class="editor-head"><div class="editor-filename" title="${esc(file.path)}">${esc(file.name)}</div><button type="button" class="secondary" id="open-source-file" title="用系统默认程序打开原文件" ${missing ? 'disabled' : ''}>${icon('external')}打开</button></div>${missing ? '<p class="missing-hint">原文件已移动、改名或无法读取。重新定位后保留说明与关系。</p><button class="secondary wide" id="relink-file">重新定位文件</button>' : ''}${changedDiskMap.has(file.id) ? '<p class="changed-hint">已同步磁盘上的最新文件体积与修改时间。</p>' : ''}<label class="field">文件关系<select id="file-relation">${Object.entries(labels).map(([key, label]) => `<option value="${key}" ${file.relation === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label class="field">用途说明<textarea id="file-note" rows="2" data-auto-grow maxlength="4000" placeholder="填写用途">${esc(file.note)}</textarea></label><div class="note-chips" aria-label="快捷用途短语">${chips}</div>${file.relation === 'main' ? '<button class="secondary wide" id="replace-main">更换主文件</button>' : ''}`;
   $('#open-source-file').onclick = () => openSourceFile(file.id);
+  autoGrowTextarea($('#file-note'));
   $('#file-relation').onchange = async event => {
     const next = event.target.value;
     if (next === 'main' && project.files.some(f => f.relation === 'main' && f.id !== file.id)) {
@@ -265,6 +266,7 @@ function render() {
   if (document.activeElement !== $('#project-title')) $('#project-title').value = project.title;
   if (document.activeElement !== $('#floating-title')) $('#floating-title').value = project.title === '未命名交付包' ? '' : project.title;
   if (document.activeElement !== $('#project-description')) $('#project-description').value = project.description;
+  autoGrowTextarea($('#project-description'));
   $('#undo').disabled = !history.length || busy;
   $('#export').disabled = busy || !project.files.some(f => f.relation === 'main');
   $('#preview').disabled = busy || !project.files.some(f => f.relation === 'main');
@@ -740,15 +742,132 @@ window.orbit.onFilesWatch(async data => {
 window.orbit.onOpenWorkspace(() => enterWorkspace());
 $('#help').innerHTML = icon('help');
 $('.workspace-icon').innerHTML = icon('folder'); $('#search-icon').innerHTML = icon('search');
-function openHelpGuide(onboarding = false) {
-  const body = `<div class="guide"><p class="guide-intro">${onboarding ? '先用一分钟了解完整流程。你不需要记住所有按钮，按下面四步操作即可。' : '按“收集—整理—检查—交付”的顺序使用，原文件不会被修改。'}</p><div class="guide-steps"><section class="guide-step"><span>${icon('main')}</span><div><h3>1. 设定阅读起点</h3><p>点击悬浮球展开圆盘，将报告或主文档拖入圆心；也可以点击圆心选择文件。</p></div></section><section class="guide-step"><span>${icon('folder')}</span><div><h3>2. 放入关联材料</h3><p>把数据、图片、参考资料和历史版本拖到对应扇区。分类名称与位置可在“设置 → 悬浮工具”中自定义。</p></div></section><section class="guide-step"><span>${icon('check')}</span><div><h3>3. 补充说明并检查</h3><p>进入工作区，填写每份材料的用途和状态。使用“交付检查”处理缺失文件与空说明。</p></div></section><section class="guide-step"><span>${icon('export')}</span><div><h3>4. 选择交付方式</h3><p>导出 ZIP 适合离线发送；生成只读链接后，同一局域网的接收者可直接查看成果页。链接需要本软件保持运行。</p></div></section></div><details class="guide-more"><summary>快捷键与常见问题</summary><p><kbd>Ctrl + 1</kbd> / <kbd>Ctrl + 7</kbd> 放入资源管理器选中的文件；<kbd>Ctrl + S</kbd> 保存项目；<kbd>Ctrl + Z</kbd> 撤销整理。</p><p>“.orbit”项目只保存路径和说明，用于继续编辑；ZIP 才包含实际文件。只读链接使用生成时的快照，停止分享或退出软件后失效。</p><p>所有材料仅在本机处理，不会自动上传到第三方服务。夜间模式、分类名称和圆盘顺序均可在设置中调整。</p></details></div>`;
-  openModal(onboarding ? '欢迎使用 File Orbit' : '使用 File Orbit', body, onboarding ? '<button class="secondary" id="guide-later">稍后查看</button><button class="primary" id="onboarding-start">开始使用</button>' : '<button class="primary" id="guide-close">知道了</button>');
-  if (onboarding) {
-    $('#onboarding-start').onclick = () => $('#modal').close();
-    $('#guide-later').onclick = () => $('#modal').close();
-    $('#modal').addEventListener('close', () => { call('set-preferences', { onboardingSeen: true }).then(applyPreferences).catch(() => {}); }, { once: true });
-  } else $('#guide-close').onclick = () => $('#modal').close();
+const GUIDE_STEPS = [
+  {
+    nav: '总览',
+    title: 'File Orbit 帮你把一次交付打包清楚',
+    lead: '它不只是一个压缩工具。文件发出去以后，对方能看懂先看哪份、每份材料做什么用、哪一版才是最终稿。',
+    body: () => `<div class="guide-points">
+      <div class="guide-point"><strong>一个圆心，四种关联</strong><p>主文件放在圆心，其余材料按用途放在四周，文件之间的关系第一次被记录下来。</p></div>
+      <div class="guide-point"><strong>说明跟着文件一起走</strong><p>用途、状态、版本号、整理人都会写进交付包，接收者打开就能看到。</p></div>
+      <div class="guide-point"><strong>原文件不会被改动</strong><p>软件只读取路径和内容快照，整理、导出、分享都不会修改你的原始文件。</p></div>
+    </div>`
+  },
+  {
+    nav: '放主文件',
+    title: '第一步：把主文件放进圆心',
+    lead: '主文件是接收者应该最先打开的那一份，比如课程报告、方案文档或论文正文。',
+    body: () => `${guideWheel('main')}<div class="guide-points">
+      <div class="guide-point"><strong>怎么放</strong><p>在圆盘上点击圆心选择文件，也可以直接从资源管理器把文件拖到圆心。</p></div>
+      <div class="guide-point"><strong>只有一份</strong><p>主文件只能有一个。换成新主文件时，旧主文件会自动归到“历史版本”，不会被删除。</p></div>
+    </div><p class="guide-note">主文件不等于“已定稿”。它只表示阅读起点，是否定稿由后面的状态标记决定。</p>`
+  },
+  {
+    nav: '放关联材料',
+    title: '第二步：把配套材料放到四周',
+    lead: '圆盘四个方向各代表一类材料，点击扇区选择文件，或把文件拖进对应扇区。',
+    body: () => `${guideWheel('all')}<div class="guide-points">
+      <div class="guide-point"><strong>四个分类分别放什么</strong><p>${esc(preferences.categoryLabels?.data || '配套数据')}：表格与数据集；${esc(preferences.categoryLabels?.images || '插图素材')}：截图与设计稿；${esc(preferences.categoryLabels?.references || '参考来源')}：文献与原始资料；${esc(preferences.categoryLabels?.versions || '历史版本')}：旧稿与备份。</p></div>
+      <div class="guide-point"><strong>名字和方向都能改</strong><p>如果这四个分类不符合你的习惯，可以在“设置 → 悬浮工具 → 圆盘上的四个分类”里改名、换方向，旁边有实时预览。</p></div>
+    </div><p class="guide-note">同一个文件重复添加会被识别并提示，不会产生两份副本。</p>`
+  },
+  {
+    nav: '说明与状态',
+    title: '第三步：给每份材料补一句说明',
+    lead: '说明是接收者最需要的信息。进入工作区后，点选任意材料即可填写用途、状态、版本号和整理人。',
+    body: () => `<div class="guide-status">${[['未标注', '还没写用途，交付检查会提醒'], ['草稿', '内容还会改，先别当最终版'], ['待修改', '已发现问题，需要再改一版'], ['已定稿', '可以交付的最终版本'], ['历史版本', '保留备查，默认不打包']].map(([label, text]) => `<div class="guide-status-row"><span class="status-chip status-${({ '未标注': 'unspecified', '草稿': 'draft', '待修改': 'needsChanges', '已定稿': 'final', '历史版本': 'history' })[label]}">${label}</span><span>${text}</span></div>`).join('')}</div><div class="guide-points">
+      <div class="guide-point"><strong>不想一份份写</strong><p>用“集中写说明”可以一次处理多份材料，还能只看待补说明的条目。</p></div>
+      <div class="guide-point"><strong>写错了</strong><p>Ctrl + Z 或“撤销”按钮可以回退整理操作，最多 50 步。</p></div>
+    </div>`
+  },
+  {
+    nav: '悬浮球',
+    title: '随时收起，也随时叫回来',
+    lead: '点右上角的“收起”按钮，软件会缩成一枚悬浮球留在桌面上；点一下悬浮球，圆盘就会在鼠标旁边展开。',
+    body: () => `<div class="guide-flow"><span class="guide-pill">悬浮球</span><span class="guide-arrow">→</span><span class="guide-pill">悬浮圆盘</span><span class="guide-arrow">→</span><span class="guide-pill">工作区</span></div><div class="guide-points">
+      <div class="guide-point"><strong>打开时显示成什么，可以自己定</strong><p>进入“设置 → 悬浮工具 → 启动时打开”，可以选择启动后直接显示桌面悬浮球、悬浮圆盘，或者工作区。</p></div>
+      <div class="guide-point"><strong>圆盘也能调</strong><p>同一页还能改圆盘大小、是否始终置顶、悬浮球不透明度。</p></div>
+    </div><button class="secondary" id="guide-open-startup">现在去设置启动方式</button>`
+  },
+  {
+    nav: '交付',
+    title: '第四步：检查后交付',
+    lead: '填好说明，先点“交付检查”，确认主文件、缺失文件和空说明都处理完，再选择交付方式。',
+    body: () => `<div class="guide-options">
+      <div class="guide-option"><strong>导出文件包（ZIP）</strong><p>包含全部材料、“先看这里.html”说明页和文件清单，适合发给任何人，离线也能看。推荐用于正式提交。</p></div>
+      <div class="guide-option"><strong>生成只读链接</strong><p>同一局域网内的人可以直接打开成果页并下载材料，不用安装软件。需要本软件保持运行，停止分享或退出后失效。</p></div>
+    </div><p class="guide-note">只读链接不是互联网公开链接。跨网络、长期保存或需要留档时，请使用 ZIP 文件包。</p>`
+  },
+  {
+    nav: '设置与快捷键',
+    title: '几个值得先知道的快捷键',
+    lead: '下面这些都可以在“设置 → 数据与快捷键”里改成你习惯的组合。修改后立即生效。',
+    body: () => `<div class="guide-keys">${[['放入选中的文件', preferences.shortcuts?.capture], ['展开 / 收起圆盘', preferences.shortcuts?.panel], ['保存项目', preferences.shortcuts?.save], ['撤销整理', preferences.shortcuts?.undo]].map(([label, accelerator]) => `<div class="guide-key-row"><span>${label}</span><kbd>${esc(formatShortcut(accelerator))}</kbd></div>`).join('')}</div><p class="guide-note">首次使用时建议先放一份主文件试试。所有操作都能撤销，不会改动原文件。</p>`
+  }
+];
+function formatShortcut(accelerator) {
+  if (!accelerator) return '未设置';
+  return accelerator.split('+').map(part => ({ CommandOrControl: 'Ctrl', Control: 'Ctrl', Command: 'Win', Super: 'Win', Alt: 'Alt', Shift: 'Shift' })[part] || part).join(' + ');
 }
+function guideWheel(mode) {
+  const order = preferences.categoryOrder || ['data', 'images', 'references', 'versions'];
+  const labels = preferences.categoryLabels || {};
+  const defaults = { data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
+  const name = key => {
+    const text = String(labels[key] || defaults[key]);
+    return text.length > 5 ? `${text.slice(0, 4)}…` : text;
+  };
+  const angles = [-90, 0, 90, 180];
+  const sector = (start, end, radius = 148, inner = 74, center = 160) => {
+    const point = (angle, r) => { const rad = angle * Math.PI / 180; return [center + r * Math.cos(rad), center + r * Math.sin(rad)]; };
+    const [x1, y1] = point(start, radius), [x2, y2] = point(end, radius), [x3, y3] = point(end, inner), [x4, y4] = point(start, inner);
+    return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${radius} ${radius} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} L${x3.toFixed(1)} ${y3.toFixed(1)} A${inner} ${inner} 0 0 0 ${x4.toFixed(1)} ${y4.toFixed(1)}Z`;
+  };
+  return `<div class="guide-figure"><svg viewBox="0 0 320 320" role="img" aria-label="圆盘结构示意">
+    ${order.map((key, index) => {
+      const angle = angles[index], rad = angle * Math.PI / 180;
+      const x = 160 + 111 * Math.cos(rad), y = 160 + 111 * Math.sin(rad);
+      return `<path class="guide-sector ${key}" d="${sector(angle - 44, angle + 44)}"${mode === 'main' ? ' opacity=".55"' : ''}/><text class="guide-sector-label" x="${x.toFixed(1)}" y="${(y + 4.5).toFixed(1)}" text-anchor="middle">${esc(name(key))}</text>`;
+    }).join('')}
+    <circle class="guide-core" cx="160" cy="160" r="72"/>
+    <text class="guide-core-label" x="160" y="154" text-anchor="middle">主文件</text>
+    <text class="guide-core-sub" x="160" y="176" text-anchor="middle">阅读起点</text>
+  </svg><p class="guide-figure-note">${mode === 'main' ? '第一步只有圆心需要有内容' : '圆心 + 四个方向各放一类材料'}</p></div>`;
+}
+let guideStep = 0, guideOnboarding = false;
+function renderGuide() {
+  const step = GUIDE_STEPS[guideStep], last = guideStep === GUIDE_STEPS.length - 1;
+  const host = $('#guide');
+  if (!host) return;
+  host.innerHTML = `<ol class="guide-progress" aria-label="引导进度">${GUIDE_STEPS.map((item, index) => `<li class="${index === guideStep ? 'active' : ''} ${index < guideStep ? 'done' : ''}"><span>${index + 1}</span><em>${item.nav}</em></li>`).join('')}</ol>
+    <div class="guide-body"><p class="guide-kicker">第 ${guideStep + 1} / ${GUIDE_STEPS.length} 步</p><h3 class="guide-title">${esc(step.title)}</h3><p class="guide-lead">${esc(step.lead)}</p>${step.body()}</div>`;
+  $('#modal-actions').innerHTML = `${guideStep > 0 ? '<button class="secondary" id="guide-prev">上一步</button>' : ''}<button class="secondary" id="guide-skip">跳过引导</button><button class="primary" id="guide-next">${last ? '开始使用' : '下一步'}</button>`;
+  if ($('#guide-prev')) $('#guide-prev').onclick = () => { guideStep = Math.max(0, guideStep - 1); renderGuide(); };
+  $('#guide-skip').onclick = () => closeGuide(true);
+  $('#guide-next').onclick = () => { if (last) closeGuide(true); else { guideStep += 1; renderGuide(); } };
+  if ($('#guide-open-startup')) $('#guide-open-startup').onclick = async () => {
+    closeGuide(true);
+    await openSettings().catch(error => toast(error.message, true));
+    $('#settings-floating')?.scrollIntoView({ block: 'start' });
+  };
+  $('#modal-body').scrollTop = 0;
+}
+function closeGuide(markSeen) {
+  $('#modal').close();
+  if (markSeen && guideOnboarding) call('set-preferences', { onboardingSeen: true }).then(applyPreferences).catch(() => {});
+  guideOnboarding = false;
+}
+function openHelpGuide(onboarding = false) {
+  guideOnboarding = onboarding;
+  guideStep = 0;
+  openModal(onboarding ? '欢迎使用 File Orbit' : '使用 File Orbit', '<div class="guide" id="guide"></div>', '');
+  renderGuide();
+}
+document.addEventListener('keydown', event => {
+  if (!$('#guide') || !$('#modal').open) return;
+  if (event.key === 'ArrowRight') { event.preventDefault(); $('#guide-next')?.click(); }
+  if (event.key === 'ArrowLeft') { event.preventDefault(); $('#guide-prev')?.click(); }
+});
 $('#help').onclick = () => openHelpGuide(false);
 window.orbit.onAssignFiles(async request => {
   await initialization;
@@ -762,10 +881,39 @@ $('#new-menu-btn').innerHTML = icon('chevron');
 $('#open-menu-btn').innerHTML = icon('chevron');
 $('#modal-close').onclick = () => $('#modal').close();
 $('#modal').addEventListener('click', event => { if (event.target === $('#modal')) { const r = $('#modal').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('#modal').close(); } });
+function eventKeyName(event) {
+  const code = event.code || '';
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^F([1-9]|1[0-2])$/.test(code)) return code;
+  return code;
+}
+function matchesShortcut(event, accelerator) {
+  if (!accelerator) return false;
+  const parts = accelerator.split('+'), key = parts.pop();
+  const needCtrl = parts.includes('CommandOrControl') || parts.includes('Control');
+  const needAlt = parts.includes('Alt');
+  const needShift = parts.includes('Shift');
+  const needMeta = parts.includes('Super') || parts.includes('Command');
+  if (event.ctrlKey !== needCtrl || event.altKey !== needAlt || event.shiftKey !== needShift || event.metaKey !== needMeta) return false;
+  const name = eventKeyName(event);
+  return name === key || (event.key.length === 1 && event.key.toUpperCase() === key);
+}
+function autoGrowTextarea(el) {
+  if (!el) return;
+  const max = 460;
+  el.style.height = 'auto';
+  const next = Math.min(Math.max(el.scrollHeight, 60), max);
+  el.style.height = next + 'px';
+  el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
+}
+document.addEventListener('input', event => {
+  if (event.target.matches?.('textarea[data-auto-grow]')) autoGrowTextarea(event.target);
+});
 document.addEventListener('keydown', event => {
-  if (!(event.ctrlKey || event.metaKey) || document.body.classList.contains('settings-open')) return;
-  if (event.key.toLowerCase() === 's') { event.preventDefault(); $('#save-project').click(); }
-  if (event.key.toLowerCase() === 'z' && !$('#modal').open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) { event.preventDefault(); $('#undo').click(); }
+  if (document.body.classList.contains('settings-open')) return;
+  if (matchesShortcut(event, preferences.shortcuts?.save)) { event.preventDefault(); $('#save-project').click(); return; }
+  if (matchesShortcut(event, preferences.shortcuts?.undo) && !$('#modal').open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) { event.preventDefault(); $('#undo').click(); }
 });
 let allowWindowClose = false, closingRequested = false;
 async function prepareClose() {

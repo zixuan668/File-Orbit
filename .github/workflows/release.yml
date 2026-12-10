@@ -6,7 +6,7 @@ on:
       tag:
         description: Release tag (for example v1.5.0)
         required: true
-        default: v1.6.0
+        default: v1.7.0
         type: string
 
 permissions:

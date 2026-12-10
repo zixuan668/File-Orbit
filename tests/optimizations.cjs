@@ -18,7 +18,7 @@ async function run() {
   await fs.writeFile(mainFile, '设计稿正文与交付说明。');
   await fs.mkdir(restoreTarget);
   const errors = [];
-  const env = { ...process.env, FILE_ORBIT_TEST_DATA: path.join(runDir, 'app-data') };
+  const env = { ...process.env, FILE_ORBIT_TEST_STARTUP: 'ball', FILE_ORBIT_TEST_DATA: path.join(runDir, 'app-data') };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: [root], env });
   try {

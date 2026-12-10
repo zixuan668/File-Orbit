@@ -10,6 +10,25 @@ if (process.env.FILE_ORBIT_TEST_DATA) app.setPath('userData', process.env.FILE_O
 const shares = new ShareManager(path.join(app.getPath('userData'), 'shares'));
 const DEFAULT_CATEGORY_LABELS = { data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
 const DEFAULT_CATEGORY_ORDER = ['data', 'images', 'references', 'versions'];
+const DEFAULT_SHORTCUTS = { capture: 'CommandOrControl+1', captureAlt: 'CommandOrControl+7', panel: 'CommandOrControl+Alt+O', save: 'CommandOrControl+S', undo: 'CommandOrControl+Z' };
+const SHORTCUT_KEYS = Object.keys(DEFAULT_SHORTCUTS);
+function isValidAccelerator(value) {
+  if (value === '') return true;
+  if (typeof value !== 'string' || value.length > 60) return false;
+  const parts = value.split('+');
+  if (parts.length < 2) return false;
+  const key = parts.pop();
+  if (new Set(parts).size !== parts.length) return false;
+  if (!parts.every(mod => ['CommandOrControl', 'Command', 'Control', 'Alt', 'Shift', 'Super'].includes(mod))) return false;
+  return /^(?:[A-Z0-9]|F(?:[1-9]|1[0-2])|Space|Tab|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|Comma|Period|Slash|Semicolon|Quote|BracketLeft|BracketRight|Backslash|Minus|Equal|Backquote)$/.test(key);
+}
+function normalizeShortcuts(value) {
+  const result = { ...DEFAULT_SHORTCUTS };
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of SHORTCUT_KEYS) if (isValidAccelerator(value[key])) result[key] = value[key];
+  }
+  return result;
+}
 function normalizeCategoryLabels(value) {
   const result = { ...DEFAULT_CATEGORY_LABELS };
   if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
@@ -22,7 +41,7 @@ function normalizeCategoryOrder(value) {
   return Array.isArray(value) && value.length === 4 && new Set(value).size === 4 && value.every(key => DEFAULT_CATEGORY_ORDER.includes(key)) ? [...value] : [...DEFAULT_CATEGORY_ORDER];
 }
 let win, busy = false, draftQueue = Promise.resolve(), settingsQueue = Promise.resolve(), closeReady = false;
-let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballOpacity: 1, startupMode: 'ball', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], recentProjects: [] };
+let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballOpacity: 1, startupMode: 'workspace', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], shortcuts: { ...DEFAULT_SHORTCUTS }, recentProjects: [] };
 let workspaceBounds = null, floatingBounds = null;
 let ballWindow, tray, dragOrigin = null, exitRequested = false;
 let activeExportAbort = null, watchTimer = null, watchedFiles = [], watchChecking = false, lastWatchSignature = '', watchDebounce = null;
@@ -206,6 +225,32 @@ async function activateBall() {
   if (win.isVisible() && preferences.windowMode === 'floating') { background(); return; }
   if (busy) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   await setWindowMode('floating');
+}
+function formatAccelerator(accelerator) {
+  if (!accelerator) return '未设置';
+  return accelerator.split('+').map(part => ({ CommandOrControl: 'Ctrl', Control: 'Ctrl', Command: 'Win', Super: 'Win', Alt: 'Alt', Shift: 'Shift' })[part] || part).join(' + ');
+}
+let registeredShortcutAccelerators = [];
+function registerShortcuts(shortcuts = preferences.shortcuts) {
+  if (process.env.FILE_ORBIT_TEST_DATA) return [];
+  for (const accelerator of registeredShortcutAccelerators) { try { globalShortcut.unregister(accelerator); } catch {} }
+  registeredShortcutAccelerators = [];
+  const failed = [], used = new Set();
+  const bindings = [
+    ['capture', () => openPickerFromSelection().catch(() => {})],
+    ['captureAlt', () => openPickerFromSelection().catch(() => {})],
+    ['panel', () => showPanelFromShortcut()]
+  ];
+  for (const [action, handler] of bindings) {
+    const accelerator = shortcuts?.[action];
+    if (!accelerator || used.has(accelerator)) continue;
+    used.add(accelerator);
+    let registered = false;
+    try { registered = globalShortcut.register(accelerator, handler); } catch { registered = false; }
+    if (registered) registeredShortcutAccelerators.push(accelerator);
+    else failed.push(accelerator);
+  }
+  return failed;
 }
 let lastPanelShortcut = 0;
 // The OS repeats global hotkeys while a key is held; pressing again must not flicker the panel.
@@ -553,7 +598,7 @@ handle('set-window-mode', setWindowMode);
 const preferenceOptions = {layout:['orbit','list'],descriptionMode:['later','each'],accent:['violet','blue','green','graphite'],themeMode:['system','light','dark'],density:['standard','compact'],floatingSize:['small','medium','large'],startupMode:['ball','floating','workspace'],compressionMode:['smart','max','store']};
 handle('set-preferences', async changes => {
   if (!changes || typeof changes !== 'object') throw new Error('设置无效');
-  const updated = {...preferences, categoryLabels: {...preferences.categoryLabels}, categoryOrder: [...preferences.categoryOrder]};
+  const updated = {...preferences, categoryLabels: {...preferences.categoryLabels}, categoryOrder: [...preferences.categoryOrder], shortcuts: {...preferences.shortcuts}};
   for (const [key,value] of Object.entries(changes)) {
     if (preferenceOptions[key]?.includes(value)) updated[key]=value;
     else if (['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen'].includes(key) && typeof value==='boolean') updated[key]=value;
@@ -569,7 +614,23 @@ handle('set-preferences', async changes => {
       if(!Array.isArray(value) || value.length!==4 || new Set(value).size!==4 || !value.every(category=>DEFAULT_CATEGORY_ORDER.includes(category))) throw new Error('圆盘四个位置需分别选择不同分类');
       updated.categoryOrder=[...value];
     }
+    else if(key==='shortcuts') {
+      if(!value || typeof value!=='object' || Array.isArray(value)) throw new Error('快捷键设置无效');
+      for(const [action,accelerator] of Object.entries(value)) {
+        if(!SHORTCUT_KEYS.includes(action)) throw new Error('不支持的快捷键项目');
+        if(!isValidAccelerator(accelerator)) throw new Error('快捷键需要包含 Ctrl、Alt 或 Shift 加一个按键');
+        updated.shortcuts[action]=accelerator;
+      }
+    }
     else throw new Error('设置值无效');
+  }
+  const shortcutChanged = JSON.stringify(updated.shortcuts) !== JSON.stringify(preferences.shortcuts);
+  if (shortcutChanged) {
+    const failed = registerShortcuts(updated.shortcuts);
+    if (failed.length) {
+      registerShortcuts(preferences.shortcuts);
+      throw new Error(`快捷键 ${failed.map(formatAccelerator).join('、')} 已被其他程序占用，请换一个组合。`);
+    }
   }
   Object.assign(preferences,updated);
   await savePreferences();
@@ -581,14 +642,19 @@ handle('set-preferences', async changes => {
   return {...preferences};
 });
 let expandedWorkspaceRestore = null;
+// Transparent Windows surfaces cannot use the native maximize animation reliably, so fill the work area manually.
+function maximizeWorkspace() {
+  if (!win || win.isDestroyed() || preferences.windowMode !== 'workspace' || expandedWorkspaceRestore) return;
+  expandedWorkspaceRestore = win.getBounds();
+  win.setBounds(screen.getDisplayMatching(expandedWorkspaceRestore).workArea);
+  safeSend(win, 'maximized-changed', true);
+}
 handle('window-maximize',()=>{
   if(preferences.windowMode!=='workspace')return { maximized: false };
-  // Transparent Windows surfaces cannot use the native maximize animation reliably.
   if(expandedWorkspaceRestore) {
     win.setBounds(expandedWorkspaceRestore);expandedWorkspaceRestore=null;
   } else {
-    expandedWorkspaceRestore=win.getBounds();
-    win.setBounds(screen.getDisplayMatching(expandedWorkspaceRestore).workArea);
+    maximizeWorkspace();
   }
   const maximized = !!expandedWorkspaceRestore;
   safeSend(win, 'maximized-changed', maximized);
@@ -827,6 +893,7 @@ if (!hasInstanceLock) {
       if(Number.isFinite(saved.ballOpacity)&&saved.ballOpacity>=.6&&saved.ballOpacity<=1)preferences.ballOpacity=saved.ballOpacity;
       preferences.categoryLabels=normalizeCategoryLabels(saved.categoryLabels);
       preferences.categoryOrder=normalizeCategoryOrder(saved.categoryOrder);
+      if (saved.shortcuts && typeof saved.shortcuts === 'object') preferences.shortcuts = normalizeShortcuts(saved.shortcuts);
       if (['later', 'each'].includes(saved.descriptionMode)) preferences.descriptionMode = saved.descriptionMode;
       if (Number.isFinite(saved.ballPosition?.x) && Number.isFinite(saved.ballPosition?.y)) preferences.ballPosition = saved.ballPosition;
       if (Array.isArray(saved.recentProjects)) {
@@ -838,8 +905,12 @@ if (!hasInstanceLock) {
     } catch {}
     try {
       await createWindow();
-      if (process.argv.includes('--workspace') || preferences.startupMode==='workspace') await setWindowMode('workspace');
-      else if(preferences.startupMode==='floating') await setWindowMode('floating');
+      // 首次启动直接进入工作区并铺满屏幕，随后由渲染进程弹出完整的新手引导。
+      const firstRun = preferences.onboardingSeen !== true;
+      const startupMode = process.env.FILE_ORBIT_TEST_STARTUP || (process.argv.includes('--workspace') ? 'workspace' : firstRun ? 'workspace' : preferences.startupMode);
+      // 'ball' is the default state right after createWindow; only floating/workspace need an explicit switch.
+      if (startupMode !== 'ball') await setWindowMode(startupMode);
+      if (firstRun && startupMode === 'workspace' && !process.env.FILE_ORBIT_TEST_STARTUP) maximizeWorkspace();
       ballWindow.setOpacity(preferences.ballOpacity);
       safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode });
     } catch (error) {
@@ -851,12 +922,8 @@ if (!hasInstanceLock) {
     if (!process.env.FILE_ORBIT_TEST_DATA) {
       // Launch the persistent Ctrl+1 STA daemon in background so every hotkey press responds in ~15-90ms.
       setTimeout(() => { startSelectionDaemon().catch(() => {}); }, 500);
-      globalShortcut.register('CommandOrControl+Alt+O', () => { showPanelFromShortcut(); });
-      const registered = ['CommandOrControl+1', 'CommandOrControl+7'].map(accelerator => globalShortcut.register(accelerator, () => { openPickerFromSelection().catch(() => {}); }));
-      if (!registered.some(Boolean)) {
-        logEvent('Ctrl+1 / Ctrl+7 could not be registered');
-        console.warn('File Orbit: Ctrl+1 / Ctrl+7 快捷键被其他程序占用，可从悬浮球右键菜单使用“放入选中文件”。');
-      }
+      const failed = registerShortcuts();
+      if (failed.length) logEvent(`shortcuts unavailable: ${failed.map(formatAccelerator).join(', ')}`);
     }
   });
 }

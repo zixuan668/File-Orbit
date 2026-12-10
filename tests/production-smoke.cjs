@@ -10,7 +10,7 @@ async function run() {
   const filename = path.join(directory, '交付材料.txt');
   const destination = path.join(directory, '交付包.zip');
   await fs.writeFile(filename, '用于验证安装后本地文件打包。');
-  const env = { ...process.env, FILE_ORBIT_TEST_DATA: dataDir }; delete env.ELECTRON_RUN_AS_NODE;
+  const env = { ...process.env, FILE_ORBIT_TEST_STARTUP: 'ball', FILE_ORBIT_TEST_DATA: dataDir }; delete env.ELECTRON_RUN_AS_NODE;
   const executablePath = process.env.FILE_ORBIT_TEST_EXE || path.join(root, 'release/win-unpacked/File Orbit.exe');
   const app = await electron.launch({ executablePath, args: [], env, timeout: 60000 });
   try {

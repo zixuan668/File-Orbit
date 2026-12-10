@@ -14,7 +14,7 @@ async function run() {
   const zipPath = path.join(runDir, '测试交付.zip');
   const projectPath = path.join(runDir, '测试项目.orbit');
   const errors = [];
-  const env = { ...process.env, FILE_ORBIT_TEST_DATA: path.join(runDir, 'app-data') }; delete env.ELECTRON_RUN_AS_NODE;
+  const env = { ...process.env, FILE_ORBIT_TEST_STARTUP: 'ball', FILE_ORBIT_TEST_DATA: path.join(runDir, 'app-data') }; delete env.ELECTRON_RUN_AS_NODE;
   let app = await electron.launch({ args: [root], env });
   try {
     const page = await getMain(app);

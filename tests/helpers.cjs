@@ -10,8 +10,8 @@ const getMain = async app => {
   const page = await getPage(app, 'index.html');
   await page.locator('body[data-ready=true]').waitFor({state:'attached'});
   await page.waitForTimeout(350);
-  const start = page.locator('#onboarding-start');
-  if (await start.isVisible().catch(() => false)) await start.click();
+  const skip = page.locator('#guide-skip');
+  if (await skip.isVisible().catch(() => false)) await skip.click();
   return page;
 };
 const getRawMain = app => getPage(app, 'index.html');

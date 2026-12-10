@@ -1,6 +1,6 @@
 {
   "name": "file-orbit",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "文件关系打包盘，让说明跟着文件一起交付",
   "main": "src/main.cjs",
   "author": "File Orbit",

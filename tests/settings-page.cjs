@@ -1,5 +1,5 @@
 const {_electron:electron}=require('playwright');const {getMain,getBall}=require('./helpers.cjs');const fs=require('node:fs/promises');const path=require('node:path');const assert=require('node:assert/strict');
-(async()=>{const root=path.resolve(__dirname,'..'),dir=await fs.mkdtemp(path.join(root,'work/settings-'));const env={...process.env,FILE_ORBIT_TEST_DATA:path.join(dir,'data')};delete env.ELECTRON_RUN_AS_NODE;let app=await electron.launch({args:[root],env});const errors=[];
+(async()=>{const root=path.resolve(__dirname,'..'),dir=await fs.mkdtemp(path.join(root,'work/settings-'));const env={ ...process.env, FILE_ORBIT_TEST_STARTUP: 'ball',FILE_ORBIT_TEST_DATA:path.join(dir,'data')};delete env.ELECTRON_RUN_AS_NODE;let app=await electron.launch({args:[root],env});const errors=[];
 try{
  let p=await getMain(app);p.on('pageerror',e=>errors.push(e.message));await p.locator('body[data-ready=true]').waitFor({state:'attached'});await (await getBall(app)).locator('#ball').click();
  assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('/index.html')).isAlwaysOnTop()),true);

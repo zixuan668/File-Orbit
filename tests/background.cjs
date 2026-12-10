@@ -11,7 +11,7 @@ async function run() {
   // Existing users must also start with only the ball after upgrading.
   await fs.writeFile(path.join(data, 'preferences.json'), JSON.stringify({ windowMode: 'workspace', descriptionMode: 'each' }));
   const filename = path.join(directory, '后台测试.txt'); await fs.writeFile(filename, '原始文件');
-  const env = { ...process.env, FILE_ORBIT_TEST_DATA: data }; delete env.ELECTRON_RUN_AS_NODE;
+  const env = { ...process.env, FILE_ORBIT_TEST_STARTUP: 'ball', FILE_ORBIT_TEST_DATA: data }; delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: [root], env });
   try {
     const page = await getMain(app), ball = await getBall(app);

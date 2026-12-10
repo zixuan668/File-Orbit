@@ -7,7 +7,7 @@ async function run() {
   const root=path.resolve(__dirname,'..'), dir=await fs.mkdtemp(path.join(root,'work/handoff-'));
   const files=['报告.txt','数据.csv','旧稿.txt'].map(n=>path.join(dir,n));
   for (const name of files) await fs.writeFile(name,'用于自动化验证的示例材料');
-  const env={...process.env,FILE_ORBIT_TEST_DATA:path.join(dir,'app-data')};delete env.ELECTRON_RUN_AS_NODE;
+  const env={ ...process.env, FILE_ORBIT_TEST_STARTUP: 'ball',FILE_ORBIT_TEST_DATA:path.join(dir,'app-data')};delete env.ELECTRON_RUN_AS_NODE;
   const executablePath=process.env.FILE_ORBIT_TEST_EXE;
   let app=await electron.launch({ ...(executablePath ? { executablePath,args:[] } : {args:[root]}),env });
   const errors=[];

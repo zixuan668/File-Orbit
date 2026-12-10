@@ -21,10 +21,14 @@ async function run() {
     page.on('pageerror', error => errors.push(error.message));
     await page.locator('body[data-ready="true"]').waitFor({ state: 'attached' });
     await page.evaluate(() => window.orbit.invoke('set-window-mode', 'workspace'));
-    await page.locator('#onboarding-start').waitFor({ state: 'visible' });
+    await page.locator('#guide-next').waitFor({ state: 'visible' });
     assert.match(await page.locator('#modal-title').innerText(), /欢迎使用 File Orbit/);
-    assert.equal(await page.locator('.guide-step').count(), 4);
-    await page.locator('#onboarding-start').click();
+    assert.equal(await page.locator('.guide-progress li').count(), 7);
+    assert.match(await page.locator('.guide-title').innerText(), /File Orbit/);
+    await page.locator('#guide-next').click();
+    await page.locator('#guide-prev').waitFor({ state: 'visible' });
+    assert.match(await page.locator('.guide-title').innerText(), /主文件/);
+    await page.locator('#guide-skip').click();
     await page.waitForFunction(() => preferences.onboardingSeen === true);
 
     await page.locator('#settings').click();
@@ -34,8 +38,20 @@ async function run() {
     await page.locator('[data-category-label="images"]').fill('展示图片');
     await page.locator('[data-category-label="images"]').press('Tab');
     await page.waitForFunction(() => preferences.categoryLabels.data === '实验数据' && preferences.categoryLabels.images === '展示图片');
-    await page.locator('[data-category-position="0"]').selectOption('images');
+    await page.locator('[data-category-slot="images"]').selectOption('0');
     await page.waitForFunction(() => preferences.categoryOrder[0] === 'images' && preferences.categoryOrder[1] === 'data');
+    assert.match(await page.locator('#wheel-preview svg').getAttribute('aria-label'), /圆盘分类预览/);
+    await page.locator('[data-shortcut="save"]').click();
+    await page.keyboard.press('Control+Shift+S');
+    await page.waitForFunction(() => preferences.shortcuts.save === 'CommandOrControl+Shift+S');
+    assert.equal(await page.locator('[data-shortcut="save"]').textContent(), 'Ctrl + Shift + S');
+    await page.locator('[data-shortcut="captureAlt"]').click();
+    await page.keyboard.press('Backspace');
+    await page.waitForFunction(() => preferences.shortcuts.captureAlt === '');
+    assert.equal(await page.locator('[data-shortcut="captureAlt"]').textContent(), '未设置');
+    await page.locator('#reset-shortcuts').click();
+    await page.waitForFunction(() => preferences.shortcuts.captureAlt === 'CommandOrControl+7');
+    assert.equal(await page.locator('[data-shortcut="save"]').textContent(), 'Ctrl + S');
     await page.screenshot({ path: path.join(dir, '深色设置.png') });
     await page.locator('#settings-back').click();
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
@@ -97,7 +113,7 @@ async function run() {
     await page.locator('#help').click();
     assert.equal(await page.locator('#modal-title').innerText(), '使用 File Orbit');
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ result: 'PASS', checks: ['first-run onboarding', 'dark theme across windows', 'custom category names and order', 'status colors and SVG icons', 'preview custom categories', 'readonly share lifecycle', 'help remains available'], screenshots: dir }));
+    console.log(JSON.stringify({ result: 'PASS', checks: ['first-run onboarding', 'dark theme across windows', 'custom category names and order', 'custom shortcuts and reset', 'status colors and SVG icons', 'preview custom categories', 'readonly share lifecycle', 'help remains available'], screenshots: dir }));
   } finally {
     await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
     await app.close().catch(() => {});

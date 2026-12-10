@@ -21,7 +21,7 @@ function readManifest(filename) {
 async function run() {
   const root = path.resolve(__dirname, '..');
   const directory = await fs.mkdtemp(path.join(root, 'work/floating-'));
-  const env = { ...process.env, FILE_ORBIT_TEST_DATA: path.join(directory, 'user-data') }; delete env.ELECTRON_RUN_AS_NODE;
+  const env = { ...process.env, FILE_ORBIT_TEST_STARTUP: 'ball', FILE_ORBIT_TEST_DATA: path.join(directory, 'user-data') }; delete env.ELECTRON_RUN_AS_NODE;
   const names = ['主报告.txt', '数据一.csv', '数据二.csv', '图片示例.svg', '参考一.txt', '参考二.txt', '旧版.txt'];
   const sources = [];
   for (const name of names) { const filename = path.join(directory, name); await fs.writeFile(filename, name + '\n浮窗测试'); sources.push(filename); }

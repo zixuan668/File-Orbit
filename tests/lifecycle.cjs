@@ -7,7 +7,7 @@ async function run() {
   const root = path.resolve(__dirname, '..');
   const directory = await fs.mkdtemp(path.join(root, 'work/lifecycle-'));
   const dataDir = path.join(directory, 'user-data');
-  const env = { ...process.env, FILE_ORBIT_TEST_DATA: dataDir };
+  const env = { ...process.env, FILE_ORBIT_TEST_STARTUP: 'ball', FILE_ORBIT_TEST_DATA: dataDir };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: [root], env });
   let closed = false;
