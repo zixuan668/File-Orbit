@@ -3,10 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' about:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' about: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>File Orbit</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="floating-settings.css">
+  <link rel="stylesheet" href="guide.css">
+  <link rel="stylesheet" href="help.css">
+  <link rel="stylesheet" href="interactions.css">
+  <link rel="stylesheet" href="workspace.css">
 </head>
 <body class="booting">
   <header class="topbar">
@@ -22,8 +26,8 @@
     </aside>
     <main class="main">
       <div class="page-heading"><div><h1 id="workspace-title">整理交付材料</h1><div id="handoff-status" class="handoff-status" role="status"></div></div><button class="secondary undo" id="undo" disabled></button></div>
-      <div class="workspace-toolbar"><button id="batch-notes" class="secondary">集中写说明</button></div><div id="list-main" class="list-main" data-relation="main" hidden></div>
-      <section class="orbit-panel" aria-label="圆形文件关系编辑器">
+      <div class="workspace-toolbar"><button id="toggle-wheel" class="secondary" aria-expanded="true" aria-controls="orbit-panel">收起圆盘</button><button id="batch-notes" class="secondary">集中写说明</button></div><div id="list-main" class="list-main" data-relation="main" hidden></div>
+      <section id="orbit-panel" class="orbit-panel" aria-label="圆形文件关系编辑器">
         <div class="orbit-context"><h2 id="orbit-context-title">从主文件开始</h2><p id="orbit-context-note">主文件放在圆心，配套材料按用途放在周围</p></div>
         <div class="wheel-wrap">
           <svg id="wheel" viewBox="0 0 440 440" role="group" aria-label="拖入或点击扇区添加关联文件"></svg>
@@ -37,12 +41,16 @@
       </section>
     </main>
     <aside class="inspector">
+      <div class="inspector-tabs" role="tablist" aria-label="右侧面板">
+        <button id="tab-file" role="tab" aria-selected="true" aria-controls="inspector-file">文件详情</button>
+        <button id="tab-delivery" role="tab" aria-selected="false" aria-controls="inspector-delivery" tabindex="-1">交付信息</button>
+      </div>
       <div class="inspector-scroll">
-      <div class="inspector-title"><h2>交付信息</h2></div>
+      <section id="inspector-delivery" role="tabpanel" aria-labelledby="tab-delivery" hidden>
       <label class="field">文件包名称<input id="project-title" maxlength="120" placeholder="文件包名称"></label>
       <label class="field">给接收者的话<textarea id="project-description" rows="1" data-auto-grow maxlength="6000" placeholder="填写交付说明"></textarea></label>
-      <div class="divider"></div>
-      <div id="file-editor"></div>
+      </section>
+      <section id="inspector-file" role="tabpanel" aria-labelledby="tab-file"><div id="file-editor"></div></section>
       </div>
       <div class="export-area">
         <div class="export-check-row"><div class="export-summary"><strong id="export-summary">0 个文件 · 0 B</strong></div><button id="check-handoff" class="secondary">交付检查</button></div>
@@ -66,5 +74,9 @@
   <script src="settings.js"></script>
   <script src="renderer.js"></script>
   <script src="handoff.js"></script>
+  <script src="guide.js"></script>
+  <script src="help.js"></script>
+  <script src="interactions.js"></script>
+  <script src="workspace.js"></script>
 </body>
 </html>

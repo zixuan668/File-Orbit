@@ -17,6 +17,7 @@ async function run() {
     await page.evaluate(()=>window.orbit.invoke('set-window-mode','workspace'));
     async function changePreference(key, value) {
       await page.locator('#settings').click();
+      await page.locator('.settings-nav a[href="#settings-appearance"]').click();
       const control = page.locator(`[data-preference="${key}"]`);
       if(typeof value==='boolean') await control.setChecked(value); else await control.selectOption(value);
       await page.waitForFunction(({key,value})=>preferences[key]===value,{key,value});
@@ -24,6 +25,7 @@ async function run() {
     }
     async function includeHistory(value) {
       await page.locator('#settings').click();
+      await page.locator('.settings-nav a[href="#settings-collection"]').click();
       await page.locator('#include-history').setChecked(value);
       await page.locator('#settings-back').click();
     }
@@ -76,6 +78,7 @@ async function run() {
     await includeHistory(false);
     assert.match(await page.locator('#handoff-status').innerText(),/2 \/ 2/);
     assert.equal(await page.locator('.file-row').count(),3);
+    await page.locator('#tab-delivery').click();
     await page.locator('#project-title').fill('课程材料交付');
     await page.locator('#project-description').fill('请先阅读报告，再核对配套数据。');
     await page.locator('#preview').click();

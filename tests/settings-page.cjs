@@ -23,8 +23,9 @@ try{
  await p.locator('#open-workspace').click();await p.waitForFunction(()=>!document.body.classList.contains('is-floating'));
  await p.locator('#settings').click();
  await p.locator('[data-preference=layout]').selectOption('list');await p.waitForFunction(()=>preferences.layout==='list');
- await p.locator('[data-preference=accent]').selectOption('green');await p.waitForFunction(()=>preferences.accent==='green');
+ await p.locator('[data-accent=green]').click();await p.waitForFunction(()=>preferences.accent==='green');
  await p.locator('[data-preference=showMetadata]').check();await p.waitForFunction(()=>preferences.showMetadata===true);
+ await p.locator('.settings-nav a[href="#settings-floating"]').click();
  await p.locator('[data-preference=floatingSize]').selectOption('small');await p.waitForFunction(()=>preferences.floatingSize==='small');
  await p.locator('[data-preference=floatingOnTop]').uncheck();await p.waitForFunction(()=>preferences.floatingOnTop===false);
  await p.screenshot({path:path.join(dir,'settings.png')});

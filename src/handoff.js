@@ -35,6 +35,8 @@ function renderHandoff() {
   if ($('#list-add-main')) $('#list-add-main').onclick = () => pickFiles('main');
 }
 function focusFile(id) {
+  if(typeof showInspectorTab==='function')showInspectorTab('file');
+  if(typeof bulkSelected!=='undefined'){bulkSelected.clear();selectionAnchor=id;}
   if ($('#modal').open) $('#modal').close();
   selected = id; filter = 'all'; onlyUnfilled = false; statusFilter = 'all'; query = ''; $('#search').value = '';
   render(); $('#file-editor').scrollIntoView({ block: 'nearest' }); $('#file-note')?.focus();
@@ -200,7 +202,7 @@ async function runHandoffExport() {
     render();
     const exported=await call('export',project);
     if(exported?.canceled){toast('已取消打包导出');}
-    else if(exported){exportedPath=exported.path;$('#reveal').hidden=false;if(typeof changedDiskMap!=='undefined')changedDiskMap.clear();toast(`已打包 ${exported.count} 个文件与离线说明页（${formatSize(exported.size)}）`);}
+    else if(exported){if(typeof showExportResult==='function')showExportResult(exported);exportedPath=exported.path;$('#reveal').hidden=false;if(typeof changedDiskMap!=='undefined')changedDiskMap.clear();toast(`已打包 ${exported.count} 个文件与离线说明页（${formatSize(exported.size)}）`);}
   }catch(error){toast(error.message,true);}
   finally{exportingCheck=false;busy=false;$('#progress').hidden=true;render();}
 }

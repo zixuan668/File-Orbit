@@ -27,7 +27,9 @@ async function run() {
     await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, filename);
     await page.locator('#main-drop').click();
     await page.locator('#main-name').filter({ hasText: '交付材料.txt' }).waitFor();
+    await page.locator('#tab-delivery').click();
     await page.locator('#project-title').fill('正式交付');
+    await page.locator('#tab-file').click();
     await page.locator('#file-note').fill('请先阅读这份文件。');
     await app.evaluate(({ dialog }, filename) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename }); }, destination);
     await page.locator('#export').click();

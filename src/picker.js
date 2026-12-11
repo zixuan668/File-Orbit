@@ -1,11 +1,21 @@
 const $ = selector => document.querySelector(selector);
 const accentPalettes = {
+  rose: ['#9b405d','#81334c','#f8edf1','#bf758d','#e7c8d3','#efdae2'],
+  amber: ['#8b5b1b','#714914','#f7f0e6','#b99058','#e5d2b7','#eee1cd'],
+  teal: ['#21736d','#1b5c57','#e9f4f2','#6ca39d','#beddd8','#d7ebe7'],
+  indigo: ['#4658a1','#354580','#eef0f8','#8593c4','#cbd1e9','#dfe3f1'],
+
   violet: ['#6150a3', '#51418e', '#f0edf7', '#9b8bcb', '#d6d0e4', '#e6e2ef'],
   blue: ['#286681', '#20546b', '#eaf2f6', '#6da3bc', '#c4dbe5', '#dceaf0'],
   green: ['#3d7057', '#305b46', '#edf3ef', '#78ab91', '#c7dcd0', '#ddebe3'],
   graphite: ['#494953', '#35353e', '#ededf0', '#8b8b96', '#d4d4dc', '#e4e4ea']
 };
 const darkAccentPalettes = {
+  rose: ['#b85c7b','#c86f8d','#422c36','#e5a3bb','#744759','#543441'],
+  amber: ['#a77837','#b88b4d','#3e3324','#d9b783','#6b5538','#4d3f2b'],
+  teal: ['#398f88','#4b9f98','#203c39','#94cec7','#38635e','#2c4c48'],
+  indigo: ['#7888c3','#8d9bd0','#2e344b','#b4c0eb','#4e5b87','#3b4566'],
+
   violet: ['#8673c6', '#9784d3', '#332d48', '#c7baf3', '#554b72', '#454052'],
   blue: ['#4b8dad', '#62a1bf', '#233a46', '#9ac6d9', '#36586a', '#304752'],
   green: ['#4d8b6d', '#63a17f', '#263c31', '#a2cfb6', '#3d5b4a', '#334a3e'],

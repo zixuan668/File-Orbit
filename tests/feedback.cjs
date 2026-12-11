@@ -21,19 +21,21 @@ async function run() {
     page.on('pageerror', error => errors.push(error.message));
     await page.locator('body[data-ready="true"]').waitFor({ state: 'attached' });
     await page.evaluate(() => window.orbit.invoke('set-window-mode', 'workspace'));
+    await page.locator('#guide-invite-start').click();
     await page.locator('#guide-next').waitFor({ state: 'visible' });
-    assert.match(await page.locator('#modal-title').innerText(), /欢迎使用 File Orbit/);
-    assert.equal(await page.locator('.guide-progress li').count(), 10);
-    assert.match(await page.locator('.guide-title').innerText(), /交作业/);
-    await page.locator('#guide-next').click();
+    assert.equal(await page.locator('#modal').evaluate(el=>el.open), false);
+    assert.match(await page.locator('#tour-title').innerText(), /放入主文件/);
+    assert.equal(await page.locator('#guide-next').isDisabled(), true);
+    await page.locator('#tour-pass').click();
     await page.locator('#guide-prev').waitFor({ state: 'visible' });
-    assert.match(await page.locator('.guide-title').innerText(), /六个入口/);
+    assert.match(await page.locator('#tour-title').innerText(), /关联材料/);
     await page.locator('#guide-skip').click();
-    await page.waitForFunction(() => preferences.onboardingSeen === true && preferences.onboardingVersion === 8);
+    await page.waitForFunction(() => preferences.onboardingSeen === true && preferences.onboardingVersion === 9);
 
     await page.locator('#settings').click();
     await page.locator('[data-preference="themeMode"]').selectOption('dark');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await page.locator('.settings-nav a[href="#settings-categories"]').click();
     await page.locator('[data-category-label="data"]').fill('实验数据');
     await page.locator('[data-category-label="images"]').fill('展示图片');
     await page.locator('[data-category-label="images"]').press('Tab');
@@ -41,6 +43,7 @@ async function run() {
     await page.locator('[data-category-slot="images"]').selectOption('0');
     await page.waitForFunction(() => preferences.categoryOrder[0] === 'images' && preferences.categoryOrder[1] === 'data');
     assert.match(await page.locator('#wheel-preview svg').getAttribute('aria-label'), /圆盘分类预览/);
+    await page.locator('.settings-nav a[href="#settings-shortcuts"]').click();
     await page.locator('[data-shortcut="save"]').click();
     await page.keyboard.press('Control+Shift+S');
     await page.waitForFunction(() => preferences.shortcuts.save === 'CommandOrControl+Shift+S');
@@ -77,6 +80,7 @@ async function run() {
     await page.locator('#file-note').press('Tab');
     await page.waitForFunction(() => project.files.find(file => file.name === '实验数据.csv')?.note === '配套实验数据');
     await page.locator('#file-status [data-status="final"]').click();
+    await page.locator('#tab-delivery').click();
     await page.locator('#project-title').fill('课程作业提交');
     await page.locator('#project-description').fill('先阅读报告，再核对实验数据。');
     await page.locator('#preview').click();
@@ -111,7 +115,9 @@ async function run() {
     await page.screenshot({ path: path.join(dir, '深色圆盘.png') });
     await page.locator('#open-workspace').click();
     await page.locator('#help').click();
-    assert.equal(await page.locator('#modal-title').innerText(), '使用 File Orbit');
+    await page.locator('#help-start-tour').click();
+    await page.locator('#action-tour').waitFor({state:'visible'});
+    assert.match(await page.locator('#tour-title').innerText(), /放入主文件/);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ result: 'PASS', checks: ['first-run onboarding', 'dark theme across windows', 'custom category names and order', 'custom shortcuts and reset', 'status colors and SVG icons', 'preview custom categories', 'readonly share lifecycle', 'help remains available'], screenshots: dir }));
   } finally {

@@ -32,12 +32,12 @@ h3 { font-size:14px; line-height:1.6; font-weight:500; }
 .quiet,.secondary,.primary { min-height:38px; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:7px 13px; border:1px solid transparent; border-radius:8px; font-size:13px; line-height:1.45; font-weight:500; white-space:nowrap; }
 .quiet { background:transparent; color:var(--secondary); }
 .quiet:hover { background:var(--raised); color:var(--ink); }
-.secondary { border-color:#cfd0da; background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(15,23,42,.05); }
-.secondary:hover { border-color:#aeb0be; background:#f5f6f9; }
+.secondary { border-color:var(--line); background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(15,23,42,.05); }
+.secondary:hover { border-color:var(--focus); background:var(--raised); }
 .primary { background:var(--accent); color:white; border-color:var(--accent); font-weight:500; box-shadow:0 1px 2px rgba(15,23,42,.12); }
 .primary:hover { background:var(--accent-hover); border-color:var(--accent-hover); }
-.icon-button { display:grid; place-items:center; width:38px; height:38px; flex-shrink:0; background:transparent; border:1px solid transparent; border-radius:8px; color:#3c3c47; font-size:22px; }
-.icon-button:hover { background:#ececf2; border-color:#dcdce5; color:var(--ink); }
+.icon-button { display:grid; place-items:center; width:38px; height:38px; flex-shrink:0; background:transparent; border:1px solid transparent; border-radius:8px; color:var(--secondary); font-size:22px; }
+.icon-button:hover { background:var(--raised); border-color:var(--line); color:var(--ink); }
 #save-project { border-color:#c2c4d0; }
 .draft-indicator { margin-left:auto; font-size:12px; color:var(--muted); white-space:nowrap; opacity:0; transition:opacity 180ms var(--ease); }
 .draft-indicator.saving,.draft-indicator.failed { opacity:1; }

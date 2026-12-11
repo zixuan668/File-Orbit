@@ -9,7 +9,7 @@ const { ShareManager } = require('./share.cjs');
 if (process.env.FILE_ORBIT_TEST_DATA) app.setPath('userData', process.env.FILE_ORBIT_TEST_DATA);
 const shares = new ShareManager(path.join(app.getPath('userData'), 'shares'));
 // 引导内容的版本号。引导结构发生实质变化时递增，老用户升级后会重新看到新版引导。
-const GUIDE_VERSION = 8;
+const GUIDE_VERSION = 9;
 const DEFAULT_CATEGORY_LABELS = { data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
 const DEFAULT_CATEGORY_ORDER = ['data', 'images', 'references', 'versions'];
 const DEFAULT_SHORTCUTS = { capture: 'CommandOrControl+1', captureAlt: 'CommandOrControl+7', panel: 'CommandOrControl+Alt+O', save: 'CommandOrControl+S', undo: 'CommandOrControl+Z' };
@@ -43,7 +43,7 @@ function normalizeCategoryOrder(value) {
   return Array.isArray(value) && value.length === 4 && new Set(value).size === 4 && value.every(key => DEFAULT_CATEGORY_ORDER.includes(key)) ? [...value] : [...DEFAULT_CATEGORY_ORDER];
 }
 let win, busy = false, draftQueue = Promise.resolve(), settingsQueue = Promise.resolve(), closeReady = false;
-let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballOpacity: 1, startupMode: 'workspace', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, onboardingVersion: 0, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], shortcuts: { ...DEFAULT_SHORTCUTS }, recentProjects: [] };
+let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballSnap: false, floatingAutoHide: false, ballDragExpand: true, ballOpacity: 1, startupMode: 'workspace', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, onboardingVersion: 0, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], shortcuts: { ...DEFAULT_SHORTCUTS }, recentProjects: [] };
 let workspaceBounds = null, floatingBounds = null;
 let ballWindow, tray, dragOrigin = null, exitRequested = false;
 let activeExportAbort = null, watchTimer = null, watchedFiles = [], watchChecking = false, lastWatchSignature = '', watchDebounce = null;
@@ -209,6 +209,7 @@ function showBall() {
   }
 }
 function background() {
+  clearTimeout(collectionReturnTimer);floatingCollectionReturn=null;
   if (win && !win.isDestroyed()) {
     if (preferences.windowMode === 'workspace') workspaceBounds = win.getNormalBounds();
     win.hide(); win.setSkipTaskbar(true);
@@ -228,6 +229,26 @@ async function activateBall() {
   if (busy) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   await setWindowMode('floating');
 }
+let floatingCollectionReturn = null, collectionReturnTimer = null;
+async function expandForCollection() {
+  if (!preferences.ballDragExpand || busy || assignRequest || (win.isVisible() && preferences.windowMode === 'floating')) return;
+  floatingCollectionReturn = {mode:preferences.windowMode, visible:win.isVisible()};
+  await setWindowMode('floating');
+}
+handle('floating-activity', () => { clearTimeout(collectionReturnTimer); return true; });
+handle('floating-collected', count => {
+  if (!Number.isInteger(count) || count < 1 || count > 2000) return false;
+  if (!floatingCollectionReturn || preferences.windowMode !== 'floating' || preferences.descriptionMode === 'each') return false;
+  clearTimeout(collectionReturnTimer);
+  collectionReturnTimer = setTimeout(async () => {
+    const previous = floatingCollectionReturn;
+    if (!previous || busy || preferences.windowMode !== 'floating') return;
+    floatingCollectionReturn = null;
+    try { if(previous.visible)await setWindowMode(previous.mode);else background(); }
+    catch(error){logEvent('collection return: '+error.message);}
+  }, 1400);
+  return true;
+});
 function formatAccelerator(accelerator) {
   if (!accelerator) return '未设置';
   return accelerator.split('+').map(part => ({ CommandOrControl: 'Ctrl', Control: 'Ctrl', Command: 'Win', Super: 'Win', Alt: 'Alt', Shift: 'Shift' })[part] || part).join(' + ');
@@ -433,6 +454,12 @@ async function endBallDrag() {
   const moved = dragOrigin && (current.x !== dragOrigin.bounds.x || current.y !== dragOrigin.bounds.y);
   dragOrigin = null;
   if (!moved) return;
+  if (preferences.ballSnap) {
+    const bounds = ballWindow.getBounds(), area = screen.getDisplayMatching(bounds).workArea;
+    const left = area.x + 6, right = area.x + area.width - BALL_SIZE - 6;
+    const x = Math.abs(bounds.x-left) < Math.abs(bounds.x-right) ? left : right;
+    ballWindow.setBounds({x,y:bounds.y,width:BALL_SIZE,height:BALL_SIZE});
+  }
   const { x, y } = ballWindow.getBounds(); preferences.ballPosition = { x, y };
   applyDiscShape(ballWindow, BALL_SIZE);
   if (win.isVisible() && preferences.windowMode === 'floating') { positionDropPanel(); win.setBounds(floatingBounds); }
@@ -475,7 +502,9 @@ ipcMain.on('floating-drag-end', event => {
 ipcMain.handle('ball-action', async (event, action, point) => {
   if (!ballWindow || event.sender !== ballWindow.webContents) return { ok: false, error: '无效的悬浮球请求。' };
   try {
-    if (action === 'ready') return { ok: true, value: { accent: preferences.accent, themeMode: preferences.themeMode } };
+    if (action === 'ready') return { ok: true, value: { accent: preferences.accent, themeMode: preferences.themeMode, ballDragExpand: preferences.ballDragExpand } };
+    if (action === 'drag-hover') { await expandForCollection(); return {ok:true}; }
+    if (action === 'drop') { await openPicker(point); return {ok:true}; }
     if (action === 'activate') { await activateBall(); return { ok: true }; }
     if (action === 'menu') { contextMenu().popup({ window: ballWindow }); return { ok: true }; }
     if (action === 'drag-end') { await endBallDrag(); return { ok: true }; }
@@ -520,6 +549,7 @@ ipcMain.handle('assign-done', (event, payload) => {
   return { ok: true };
 });
 async function setWindowMode(mode) {
+  if(mode==='workspace'){floatingCollectionReturn=null;clearTimeout(collectionReturnTimer);}
   if (!['floating', 'workspace'].includes(mode)) throw new Error('无效的窗口模式。');
   if (busy) throw new Error('请等待当前导出完成后再切换窗口。');
   if (mode !== preferences.windowMode) {
@@ -558,6 +588,8 @@ async function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: false }
   });
   Menu.setApplicationMenu(null);
+  win.on('show',()=>safeSend(win,'window-visibility',true));
+  win.on('hide',()=>safeSend(win,'window-visibility',false));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => callback(false));
@@ -597,14 +629,14 @@ handle('bootstrap', async () => {
 });
 handle('open-picker', paths => openPicker(paths));
 handle('set-window-mode', setWindowMode);
-const preferenceOptions = {layout:['orbit','list'],descriptionMode:['later','each'],accent:['violet','blue','green','graphite'],themeMode:['system','light','dark'],density:['standard','compact'],floatingSize:['small','medium','large'],startupMode:['ball','floating','workspace'],compressionMode:['smart','max','store']};
+const preferenceOptions = {layout:['orbit','list'],descriptionMode:['later','each'],accent:['violet','blue','green','graphite','rose','amber','teal','indigo'],themeMode:['system','light','dark'],density:['standard','compact'],floatingSize:['small','medium','large'],startupMode:['ball','floating','workspace'],compressionMode:['smart','max','store']};
 handle('set-preferences', async changes => {
   if (!changes || typeof changes !== 'object') throw new Error('设置无效');
   const updated = {...preferences, categoryLabels: {...preferences.categoryLabels}, categoryOrder: [...preferences.categoryOrder], shortcuts: {...preferences.shortcuts}};
   for (const [key,value] of Object.entries(changes)) {
     if (preferenceOptions[key]?.includes(value)) updated[key]=value;
     else if(key==='onboardingVersion' && Number.isFinite(value) && value>=0) updated[key]=value;
-    else if (['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen'].includes(key) && typeof value==='boolean') updated[key]=value;
+    else if (['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen','ballSnap','floatingAutoHide','ballDragExpand'].includes(key) && typeof value==='boolean') updated[key]=value;
     else if(key==='ballOpacity' && Number.isFinite(value) && value>=.6 && value<=1) updated[key]=value;
     else if(key==='categoryLabels') {
       if(!value || typeof value!=='object' || Array.isArray(value)) throw new Error('分类名称无效');
@@ -638,7 +670,7 @@ handle('set-preferences', async changes => {
   Object.assign(preferences,updated);
   await savePreferences();
   ballWindow?.setOpacity(preferences.ballOpacity);
-  safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode });
+  safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode, ballDragExpand: preferences.ballDragExpand });
   if (pickerWindow && !pickerWindow.isDestroyed()) safeSend(pickerWindow, 'picker-context', pickerState());
   if(preferences.windowMode==='floating') { positionDropPanel(); win.setBounds(floatingBounds); win.setAlwaysOnTop(preferences.floatingOnTop!==false,'screen-saver'); }
   safeSend(win,'preferences-changed',{...preferences});
@@ -720,6 +752,7 @@ handle('open-file', async filePath => {
   const error = await shell.openPath(resolved);
   if (error) throw new Error('无法打开原文件，请检查系统默认打开方式。');
 });
+handle('file-preview', require('./file-preview.cjs').previewFile);
 handle('copy-text', text => {
   clipboard.writeText(String(text ?? ''));
   return true;
@@ -875,6 +908,11 @@ handle('reveal-export', filename => {
   if (!exportedPaths.has(filename)) throw new Error('请先导出文件包。');
   shell.showItemInFolder(filename);
 });
+handle('reveal-file', async filename => {
+  if (typeof filename !== 'string' || !path.isAbsolute(filename)) throw new Error('文件路径无效');
+  await fs.access(filename);
+  shell.showItemInFolder(filename);
+});
 handle('reveal-data', async () => {
   const error = await shell.openPath(app.getPath('userData'));
   if (error) throw new Error('无法打开草稿文件夹。');
@@ -892,7 +930,7 @@ if (!hasInstanceLock) {
     try {
       const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
       for(const [key,options] of Object.entries(preferenceOptions)) if(options.includes(saved[key]))preferences[key]=saved[key];
-      for(const key of ['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen'])if(typeof saved[key]==='boolean')preferences[key]=saved[key];
+      for(const key of ['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen','ballSnap','floatingAutoHide','ballDragExpand'])if(typeof saved[key]==='boolean')preferences[key]=saved[key];
       if(Number.isFinite(saved.onboardingVersion))preferences.onboardingVersion=saved.onboardingVersion;
       if(Number.isFinite(saved.ballOpacity)&&saved.ballOpacity>=.6&&saved.ballOpacity<=1)preferences.ballOpacity=saved.ballOpacity;
       preferences.categoryLabels=normalizeCategoryLabels(saved.categoryLabels);
@@ -916,7 +954,7 @@ if (!hasInstanceLock) {
       if (startupMode !== 'ball') await setWindowMode(startupMode);
       if (firstRun && startupMode === 'workspace' && !process.env.FILE_ORBIT_TEST_STARTUP) maximizeWorkspace();
       ballWindow.setOpacity(preferences.ballOpacity);
-      safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode });
+      safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode, ballDragExpand: preferences.ballDragExpand });
     } catch (error) {
       logEvent(`startup failed: ${error.message}`);
       // Never leave a headless zombie that blocks every later launch.

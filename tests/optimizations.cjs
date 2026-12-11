@@ -42,6 +42,7 @@ async function run() {
     await app.evaluate(({ dialog }, filename) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: filename }); }, projectPath);
     await page.locator('#save-project').click();
     await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('项目已保存'));
+    await page.locator('#tab-delivery').click();
     await page.locator('#project-title').fill('尚未保存的标题');
     await page.locator('#open-menu-btn').click();
     assert.match(await page.locator('#topbar-menu').textContent(), /设计稿与切图交付/);

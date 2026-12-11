@@ -14,28 +14,31 @@ const SHORTCUT_META = [
   ['undo', '撤销整理', '仅在工作区内生效', false]
 ];
 document.querySelector('#settings-page').innerHTML = `
-<aside class="settings-nav">
-  <button id="settings-back" class="secondary">← 返回</button>
-  <h1>设置</h1>
-  <nav aria-label="设置分类"><a href="#settings-appearance">外观</a><a href="#settings-floating">悬浮工具</a><a href="#settings-collection">收集与交付</a><a href="#settings-storage">数据与快捷键</a></nav>
-  <p class="settings-nav-foot">改动会自动保存，返回工作区后立即生效。</p>
-</aside>
+<aside class="settings-nav"><button id="settings-back" class="secondary">返回</button><h1>设置</h1><nav aria-label="设置分类"><a href="#settings-appearance">外观</a><a href="#settings-floating">悬浮工具</a><a href="#settings-categories">圆盘分类</a><a href="#settings-collection">收集与交付</a><a href="#settings-shortcuts">快捷键</a><a href="#settings-storage">数据</a></nav></aside>
 <main class="settings-content"><div class="settings-inner">
-<div class="settings-page-heading"><h2>个性化设置</h2><span id="preferences-state" role="status">自动保存</span></div>
-<section id="settings-appearance" class="settings-section"><h2>外观</h2>
-<label class="preference-row"><span>界面模式</span><select data-preference="themeMode"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色（夜间）</option></select></label>
-<label class="preference-row"><span>工作区视图</span><select data-preference="layout"><option value="orbit">圆盘</option><option value="list">列表</option></select></label>
-<label class="preference-row"><span>强调色</span><select data-preference="accent"><option value="violet">紫罗兰</option><option value="blue">湖蓝</option><option value="green">松绿</option><option value="graphite">石墨</option></select></label>
-<label class="preference-row"><span>材料列表密度</span><select data-preference="density"><option value="standard">舒适</option><option value="compact">紧凑</option></select></label>
-<label class="preference-row"><span>显示版本号与整理人编辑项</span><input type="checkbox" data-preference="showMetadata"></label></section>
-<section id="settings-floating" class="settings-section"><h2>悬浮工具</h2>
-<label class="preference-row"><span>启动时打开<small>下次启动软件时的默认界面</small></span><select data-preference="startupMode"><option value="ball">桌面悬浮球</option><option value="floating">悬浮圆盘</option><option value="workspace">工作区</option></select></label>
-<label class="preference-row"><span>圆盘大小</span><select data-preference="floatingSize"><option value="small">小</option><option value="medium">中</option><option value="large">大</option></select></label>
-<label class="preference-row"><span>圆盘始终置顶</span><input type="checkbox" data-preference="floatingOnTop"></label>
-<label class="preference-row"><span>悬浮球不透明度</span><div class="range-setting"><input aria-label="悬浮球不透明度" type="range" min="60" max="100" step="5" data-preference="ballOpacity"><output id="opacity-value">100%</output></div></label>
-<div class="category-editor">
+<div class="settings-page-heading"><h2 id="settings-title">外观</h2><span id="preferences-state" role="status"></span></div>
+<section id="settings-appearance" class="settings-section">
+<label class="preference-row"><span>界面模式</span><select data-preference="themeMode"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<div class="color-setting"><h3>强调色</h3><div class="accent-grid" role="group" aria-label="强调色"><button type="button" class="accent-choice" data-accent="violet" aria-pressed="false"><i style="background:#6150a3"></i><span>紫罗兰</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="blue" aria-pressed="false"><i style="background:#286681"></i><span>湖蓝</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="green" aria-pressed="false"><i style="background:#3d7057"></i><span>松绿</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="graphite" aria-pressed="false"><i style="background:#494953"></i><span>石墨</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="rose" aria-pressed="false"><i style="background:#9b405d"></i><span>玫瑰</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="amber" aria-pressed="false"><i style="background:#8b5b1b"></i><span>琥珀</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="teal" aria-pressed="false"><i style="background:#21736d"></i><span>青碧</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="indigo" aria-pressed="false"><i style="background:#4658a1"></i><span>靛青</span><span class="accent-check" aria-hidden="true">✓</span></button></div><div class="appearance-preview" aria-label="配色预览"><span class="preview-file">课程报告.docx</span><span class="preview-selection">已选中</span><span class="preview-button">导出文件包</span></div></div>
+<div class="settings-group"><h3>工作区</h3>
+<label class="preference-row"><span>默认视图</span><select data-preference="layout"><option value="orbit">圆盘</option><option value="list">列表</option></select></label>
+<label class="preference-row"><span>列表密度</span><select data-preference="density"><option value="standard">舒适</option><option value="compact">紧凑</option></select></label>
+<label class="preference-row"><span>显示版本号与整理人</span><input type="checkbox" data-preference="showMetadata"></label></div></section>
+<section id="settings-floating" class="settings-section" hidden>
+<label class="preference-row"><span>启动界面</span><select data-preference="startupMode"><option value="ball">悬浮球</option><option value="floating">悬浮圆盘</option><option value="workspace">工作区</option></select></label>
+<div class="floating-settings-grid"><div class="settings-group"><h3>悬浮圆盘</h3>
+<label class="preference-row"><span>大小</span><select data-preference="floatingSize"><option value="small">小</option><option value="medium">中</option><option value="large">大</option></select></label>
+<label class="preference-row"><span>始终置顶</span><input type="checkbox" data-preference="floatingOnTop"></label>
+<label class="preference-row"><span>闲置 15 秒收起</span><input type="checkbox" data-preference="floatingAutoHide"></label>
+<button id="try-floating" class="secondary">展开圆盘</button></div>
+<div class="settings-group"><h3>悬浮球</h3>
+<label class="preference-row"><span>不透明度</span><div class="range-setting"><input aria-label="悬浮球不透明度" type="range" min="60" max="100" step="5" data-preference="ballOpacity"><output id="opacity-value">100%</output></div></label>
+<label class="preference-row"><span>拖动后贴边吸附</span><input type="checkbox" data-preference="ballSnap"></label>
+<label class="preference-row"><span>拖入文件时展开圆盘</span><input type="checkbox" data-preference="ballDragExpand"></label>
+<button id="try-ball" class="secondary">收起为悬浮球</button></div></div></section>
+<section id="settings-categories" class="settings-section" hidden><div class="category-editor">
   <div class="category-editor-head">
-    <div><h3>圆盘上的四个分类</h3><p class="setting-note">每一类都可以改名字和所放的方向。改动会同步到工作区、悬浮放进面板和交付说明页；已有项目照常打开。</p></div>
+    <div><h3>分类名称与位置</h3></div>
     <button id="reset-categories" class="secondary small">恢复默认</button>
   </div>
   <div class="category-editor-body">
@@ -44,41 +47,49 @@ document.querySelector('#settings-page').innerHTML = `
       <div class="category-card" data-category-card="${key}">
         <div class="category-card-head">
           <span class="category-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${CATEGORY_META[key].path}</svg></span>
-          <div class="category-card-title"><strong data-category-original="${key}">${CATEGORY_META[key].label}</strong><small>${CATEGORY_META[key].hint}</small></div>
-          <span class="category-card-slot" data-category-slotlabel="${key}">上方</span>
+          <div class="category-card-title"><strong data-category-original="${key}">${CATEGORY_META[key].label}</strong></div>
+
         </div>
         <label class="category-field">显示名称<input maxlength="12" data-category-label="${key}" placeholder="${CATEGORY_META[key].label}" aria-label="${CATEGORY_META[key].label}的显示名称"></label>
         <label class="category-field">放在圆盘<select data-category-slot="${key}" aria-label="${CATEGORY_META[key].label}放在圆盘的哪个方向">${CATEGORY_SLOTS.map((slot, index) => `<option value="${index}">${slot}</option>`).join('')}</select></label>
       </div>`).join('')}</div>
   </div>
 </div>
-<button id="try-floating" class="secondary">预览悬浮圆盘</button></section>
-<section id="settings-collection" class="settings-section"><h2>收集与交付</h2>
-<label class="preference-row"><span>填写说明的时机</span><select data-preference="descriptionMode"><option value="later">先收集，稍后填写</option><option value="each">每次添加后填写</option></select></label>
-<label class="preference-row"><span>打包压缩策略</span><select data-preference="compressionMode"><option value="smart">智能加速（图片/音视频/Office 免重复压缩）</option><option value="max">体积优先（全部深度压缩）</option><option value="store">极速仅打包（不压缩）</option></select></label>
-<label class="preference-row"><span>新项目默认包含历史版本</span><input type="checkbox" data-preference="defaultIncludeHistory"></label>
-<label class="preference-row"><span>当前项目包含历史版本</span><input type="checkbox" id="include-history"></label></section>
-<section id="settings-storage" class="settings-section"><h2>数据与快捷键</h2>
-<button id="settings-data" class="secondary">打开草稿文件夹</button>
-<div class="shortcut-settings">
-  <h3>快捷键</h3>
-  <p class="setting-note">点击右侧的按键框，再按下新的组合键即可修改。按 Esc 取消，按 Backspace 清空该快捷键。</p>
+</section>
+<section id="settings-collection" class="settings-section" hidden>
+<label class="preference-row"><span>填写说明</span><select data-preference="descriptionMode"><option value="later">先收集，稍后填写</option><option value="each">每次添加后填写</option></select></label>
+<label class="preference-row"><span>压缩策略</span><select data-preference="compressionMode"><option value="smart">智能加速</option><option value="max">体积优先</option><option value="store">仅打包</option></select></label>
+<div class="settings-group"><h3>历史版本</h3><label class="preference-row"><span>新项目默认包含</span><input type="checkbox" data-preference="defaultIncludeHistory"></label><label class="preference-row"><span>当前项目包含</span><input type="checkbox" id="include-history"></label></div></section>
+<section id="settings-shortcuts" class="settings-section" hidden><div class="shortcut-settings">
+  <h3>点击按键框修改快捷键</h3>
+
   <div class="shortcut-list">${SHORTCUT_META.map(([action, title, hint, global]) => `
     <div class="shortcut-row">
-      <div class="shortcut-copy"><strong>${title}</strong><small>${hint}${global ? ' · 全局可用' : ''}</small></div>
+      <div class="shortcut-copy"><strong>${title}</strong><span class="shortcut-scope">${global ? '全局' : '工作区'}</span></div>
       <button class="shortcut-key" data-shortcut="${action}" type="button" aria-label="修改${title}快捷键">Ctrl + 1</button>
     </div>`).join('')}</div>
   <button id="reset-shortcuts" class="secondary">恢复默认快捷键</button>
 </div></section>
+<section id="settings-storage" class="settings-section" hidden><h3>本地草稿</h3><div class="settings-actions"><button id="settings-data" class="secondary">打开草稿文件夹</button><button id="settings-help" class="quiet">保存与恢复帮助</button></div></section>
 </div></main>`;
 let settingsReturnMode = 'workspace';
 const accentPalettes = {
+  rose: ['#9b405d','#81334c','#f8edf1','#bf758d','#e7c8d3','#efdae2'],
+  amber: ['#8b5b1b','#714914','#f7f0e6','#b99058','#e5d2b7','#eee1cd'],
+  teal: ['#21736d','#1b5c57','#e9f4f2','#6ca39d','#beddd8','#d7ebe7'],
+  indigo: ['#4658a1','#354580','#eef0f8','#8593c4','#cbd1e9','#dfe3f1'],
+
   violet: ['#6150a3', '#51418e', '#f0edf7', '#9b8bcb', '#d6d0e4', '#e6e2ef'],
   blue: ['#286681', '#20546b', '#eaf2f6', '#6da3bc', '#c4dbe5', '#dceaf0'],
   green: ['#3d7057', '#305b46', '#edf3ef', '#78ab91', '#c7dcd0', '#ddebe3'],
   graphite: ['#494953', '#35353e', '#ededf0', '#8b8b96', '#d4d4dc', '#e4e4ea']
 };
 const darkAccentPalettes = {
+  rose: ['#b85c7b','#c86f8d','#422c36','#e5a3bb','#744759','#543441'],
+  amber: ['#a77837','#b88b4d','#3e3324','#d9b783','#6b5538','#4d3f2b'],
+  teal: ['#398f88','#4b9f98','#203c39','#94cec7','#38635e','#2c4c48'],
+  indigo: ['#7888c3','#8d9bd0','#2e344b','#b4c0eb','#4e5b87','#3b4566'],
+
   violet: ['#8673c6', '#9784d3', '#332d48', '#c7baf3', '#554b72', '#454052'],
   blue: ['#4b8dad', '#62a1bf', '#233a46', '#9ac6d9', '#36586a', '#304752'],
   green: ['#4d8b6d', '#63a17f', '#263c31', '#a2cfb6', '#3d5b4a', '#334a3e'],
@@ -140,7 +151,7 @@ function renderCategoryPreview() {
     }).join('')}
     <circle class="preview-core" cx="100" cy="100" r="38"/>
     <text class="preview-core-text" x="100" y="104" text-anchor="middle">主文件</text>
-  </svg><p class="wheel-preview-note">圆盘当前布局</p>`;
+  </svg>`;
 }
 function syncCategorySettings() {
   const order = preferences.categoryOrder || defaultCategoryOrder;
@@ -169,6 +180,7 @@ function updateMaximizeButton(maximized = false) {
 }
 function applyPersonalization() {
   if(preferences.windowMode==='floating') {
+    if(typeof closeHelpCenter==='function')closeHelpCenter();
     document.querySelector('#settings-page').hidden=true;
     document.body.classList.remove('settings-open');
     updateMaximizeButton(false);
@@ -182,8 +194,12 @@ function applyPersonalization() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   const palette = (dark ? darkAccentPalettes : accentPalettes)[preferences.accent] || (dark ? darkAccentPalettes : accentPalettes).violet;
   ['--accent','--accent-hover','--soft','--focus','--accent-border','--accent-track'].forEach((name,i)=>document.documentElement.style.setProperty(name,palette[i]));
+  const rgb=palette[0].slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  const luminance=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
+  document.documentElement.style.setProperty('--on-accent',luminance>.179?'#111318':'#ffffff');
   document.body.classList.toggle('dense-list',preferences.density==='compact');
   document.body.classList.toggle('show-metadata',preferences.showMetadata===true);
+  document.querySelectorAll('[data-accent]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.accent===preferences.accent)));
   syncCategorySettings();
   renderShortcutButtons();
   document.querySelectorAll('[data-preference]').forEach(input=>{
@@ -195,6 +211,7 @@ function applyPersonalization() {
 }
 async function openSettingsPage() {
   if(busy||document.body.classList.contains('settings-open'))return;
+  if(typeof closeHelpCenter==='function')closeHelpCenter();
   const menu = document.querySelector('#topbar-menu');
   if (menu) menu.hidden = true;
   settingsReturnMode=preferences.windowMode;
@@ -403,8 +420,19 @@ document.addEventListener('DOMContentLoaded',()=>{
     catch(e){applyPersonalization();status.textContent='保存失败';toast(e.message,true);}
     finally{button.disabled=false;}
   };
-  document.querySelectorAll('.settings-nav a').forEach(link=>link.onclick=event=>{event.preventDefault();document.querySelector(link.getAttribute('href')).scrollIntoView({block:'start'});});
+  document.querySelectorAll('.settings-nav a').forEach(link=>link.onclick=event=>{event.preventDefault();showSettingsSection(link.getAttribute('href').slice(1));});
+  showSettingsSection('settings-appearance');
+  document.querySelector('#try-ball').onclick=()=>call('background').catch(e=>toast(e.message,true));
+  document.querySelector('#settings-help').onclick=()=>openHelpCenter('保存');
+  document.querySelectorAll('[data-accent]').forEach(button=>button.onclick=async()=>{
+    const controls=[...document.querySelectorAll('[data-accent]')];controls.forEach(el=>el.disabled=true);
+    const state=document.querySelector('#preferences-state');state.textContent='正在保存…';
+    try{applyPreferences(await call('set-preferences',{accent:button.dataset.accent}));render();state.textContent='已保存';}
+    catch(error){state.textContent='保存失败';toast(error.message,true);}
+    finally{controls.forEach(el=>el.disabled=false);}
+  });
   document.addEventListener('keydown', event => {
+    if(document.body.classList.contains('help-open'))return;
     if (event.key !== 'Escape' || document.querySelector('#modal')?.open || recordingShortcut) return;
     const topMenu = document.querySelector('#topbar-menu');
     if (topMenu && !topMenu.hidden) {
@@ -422,3 +450,16 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
   });
 });
+
+function showSettingsSection(id) {
+  const section=document.getElementById(id);
+  if(!section?.classList.contains('settings-section'))return;
+  stopRecordingShortcut();
+  document.querySelectorAll('#settings-page .settings-section').forEach(el=>el.hidden=el!==section);
+  document.querySelectorAll('.settings-nav a').forEach(link=>{
+    const selected=link.getAttribute('href')==='#'+id;
+    if(selected){link.setAttribute('aria-current','page');document.querySelector('#settings-title').textContent=link.textContent;}
+    else link.removeAttribute('aria-current');
+  });
+  document.querySelector('.settings-content').scrollTo({top:0});
+}

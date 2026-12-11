@@ -45,8 +45,10 @@ async function run() {
       await page.locator('#open-workspace').click();
       await page.waitForFunction(() => !document.body.classList.contains('is-floating'));
       await page.locator('#settings').click();
+      await page.locator('.settings-nav a[href="#settings-collection"]').click();
       await page.locator('[data-preference="descriptionMode"]').selectOption(mode);
       await page.waitForFunction(expected => preferences.descriptionMode === expected, mode);
+      await page.locator('.settings-nav a[href="#settings-floating"]').click();
       await page.locator('#try-floating').click();
       await page.waitForFunction(() => document.body.classList.contains('is-floating'));
     }
@@ -63,7 +65,7 @@ async function run() {
     await drop([sources[1], sources[2]], 'data');
     await page.waitForFunction(() => project.files.length === 3);
     assert.equal(await page.locator('#modal').evaluate(dialog => dialog.open), false);
-    assert.ok((await page.locator('#collection-status').textContent()).includes('3 个待补'));
+    await page.waitForFunction(()=>document.querySelector('#collection-status').textContent.includes('3 个待补'));
     const fits = await page.locator('#open-workspace').evaluate(button => { const r = button.getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; });
     assert.ok(fits, '浮窗主操作应完整可见');
     await page.screenshot({ path: path.join(root, 'work/悬浮窗-先收集.png') });

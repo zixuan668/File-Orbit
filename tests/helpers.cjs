@@ -10,6 +10,8 @@ const getMain = async app => {
   const page = await getPage(app, 'index.html');
   await page.locator('body[data-ready=true]').waitFor({state:'attached'});
   await page.waitForTimeout(350);
+  const later = page.locator('#guide-invite-later');
+  if (await later.isVisible().catch(() => false)) await later.click();
   const skip = page.locator('#guide-skip');
   if (await skip.isVisible().catch(() => false)) await skip.click();
   return page;

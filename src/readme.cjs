@@ -1,5 +1,10 @@
 function render(manifest, { RELATIONS, STATUSES, escapeHtml: e, bytes }) {
   const palettes = {
+  rose: ['#9b405d','#81334c','#f8edf1','#e7c8d3'],
+  amber: ['#8b5b1b','#714914','#f7f0e6','#e5d2b7'],
+  teal: ['#21736d','#1b5c57','#e9f4f2','#beddd8'],
+  indigo: ['#4658a1','#354580','#eef0f8','#cbd1e9'],
+
     violet: ['#5b48a8', '#48378f', '#f4f1fc', '#ddd6f3'],
     blue: ['#1f6482', '#174e66', '#eef6fa', '#c5dfea'],
     green: ['#2e6d50', '#23553e', '#eef6f1', '#c4dfd0'],

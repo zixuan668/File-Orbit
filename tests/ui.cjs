@@ -28,6 +28,7 @@ async function run() {
     assert.equal(await page.locator('.panel-toolbar').count(), 0);
     await page.locator('#settings').click();
     assert.equal(await page.locator('#settings-page').isVisible(), true);
+    await page.locator('.settings-nav a[href="#settings-collection"]').click();
     assert.equal(await page.locator('[data-preference="descriptionMode"]').inputValue(), "later");
     assert.equal(await page.locator('#settings-data').count(), 1);
     await page.screenshot({ path: path.join(work, 'settings.png') });
@@ -45,6 +46,7 @@ async function run() {
     await page.locator('#wheel [data-relation="data"]').click();
     await page.locator('#file-editor .editor-filename').filter({ hasText: '问卷数据.csv' }).waitFor();
     await page.locator('#file-note').fill('用于报告第 3 节，数据为示例。');
+    await page.locator('#tab-delivery').click();
     await page.locator('#project-title').fill('人机交互 · 小组交付');
     await page.locator('#project-description').fill('请先阅读报告，再核对第 3 节的数据。');
     await page.locator('#preview').click();
@@ -60,6 +62,8 @@ async function run() {
     await page.locator('#export').click();
     await page.locator('#reveal').waitFor({ state: 'visible' });
     assert.ok((await fs.stat(zipPath)).size > 500);
+    await page.locator('#copy-export-path').click();
+    assert.equal(await app.evaluate(({clipboard})=>clipboard.readText()), zipPath);
     await page.screenshot({ path: path.join(work, 'workspace.png') });
     // Removal is reversible and leaves the source file intact.
     await page.locator('.file-row').filter({ hasText: '问卷数据.csv' }).locator('.file-remove').click();
@@ -67,9 +71,11 @@ async function run() {
     await page.locator('#undo').click();
     assert.equal(await page.locator('.file-row').count(), 2);
     await fs.access(dataFile);
-    // Duplicate additions do not silently create a second copy.
+    // Populated sectors filter the list; additions use its toolbar.
     await page.locator('#wheel [data-relation="data"]').click();
+    await page.locator('#add-file').click();
     await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('重复'));
+    await page.locator('#all-files').click();
     assert.equal(await page.locator('.file-row').count(), 2);
     await page.locator('#compact').click();
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/index.html')).isVisible()), false);
@@ -96,6 +102,7 @@ async function run() {
     await page.waitForFunction(() => document.querySelector('#toast').textContent === '项目已打开');
     assert.equal(await page.locator('.file-row').count(), 2);
     // Close immediately after editing: the close handshake must flush the draft.
+    await page.locator('#tab-delivery').click();
     await page.locator('#project-description').fill('关闭后恢复的内容');
     assert.equal(await page.evaluate(() => project.description), '关闭后恢复的内容');
     const closed = app.waitForEvent('close', { timeout: 10000 });
