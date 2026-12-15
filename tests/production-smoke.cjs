@@ -35,6 +35,8 @@ async function run() {
     await page.locator('#export').click();
     await page.locator('#reveal').waitFor({ state: 'visible' });
     assert.ok((await fs.stat(destination)).size > 500);
+    await page.locator('#export-result').getByRole('button', { name: '继续整理' }).click();
+    await page.locator('#export-result').waitFor({ state: 'hidden' });
     await page.locator('#preview').click();
     await page.frameLocator('iframe').locator('h1').filter({ hasText: '正式交付' }).waitFor();
     await page.locator('#modal-close').click();
