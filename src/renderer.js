@@ -15,6 +15,8 @@ const icons = {
   search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
   export: '<path d="M4 14v6h16v-6M12 16V3m-5 5 5-5 5 5"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12"/><circle cx="12" cy="12" r="3"/>',
+  expandPreview: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
+  shrinkPreview: '<path d="M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6"/>',
   filePlus: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/>',
   folderPlus: '<path d="M3 7h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 12v6M9 15h6"/>',
   check: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
@@ -28,7 +30,6 @@ const icons = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.main}</svg>`;
 const labels = { main: '主文件', data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
-const hints = { main: '接收者从这个文件开始阅读', data: '例如：用于报告第 3 节的问卷统计', images: '例如：插入第 5 页，图 2 的原始截图', references: '例如：方案比较时参考的论文，请勿作为提交正文', versions: '例如：10 月 18 日版，仅用于查看修改过程' };
 const quickNotes = {
   main: ['最终提交正文', '汇报核心文件', '从这里开始阅读'],
   data: ['支撑正文统计数据', '原始问卷/实验表', '图表生成源数据'],
@@ -65,6 +66,16 @@ async function call(channel, ...args) {
   try {
     const result = await window.orbit.invoke(channel, ...args);
     if (!result.ok) throw new Error(result.error);
+    if(channel==='copy-text'&&!result.value){
+      let area=$('#manual-copy');
+      if(!area){
+        if(!$('#modal').open)openModal('手动复制','');
+        area=document.createElement('textarea');area.readOnly=true;area.id='manual-copy';
+        area.setAttribute('aria-label','手动复制内容');$('#modal-body').prepend(area);
+      }
+      area.value=args[0];area.focus();area.select();
+      throw Error('剪贴板不可用，内容已选中，可按 Ctrl+C 复制');
+    }
     return result.value;
   } finally { if(opensDialog){pendingNativeDialogs--;if(typeof resetFloatingIdle==='function')resetFloatingIdle();} }
 }
@@ -113,19 +124,27 @@ function persist() {
     catch (error) { setDraftState('草稿保存失败', true); toast(error.message, true); }
   }, 250);
 }
-function commit(fn) { checkpoint(); fn(); render(); persist(); }
+function commit(fn) {
+  checkpoint();
+  const previous = project;
+  const before = captureFileState();
+  fn();
+  render();
+  persist();
+  if (project === previous) highlightFileChanges(before);
+}
 function updateCollectionStatus() {
   const remaining = project.files.filter(f => !f.note.trim()).length;
-  $('#collection-status').textContent = `已收集 ${project.files.length} 个文件${remaining ? ` · ${remaining} 个待补说明` : ''}`;
-  $('#open-workspace').textContent = remaining ? '进入工作区 · 补充说明' : '进入工作区';
+  $('#collection-status').textContent = `已收集 ${project.files.length} 个文件${remaining ? ` · ${remaining} 个未添加说明` : ''}`;
+  $('#open-workspace').textContent = '进入工作区';
 }
 function applyPreferences(next) {
   preferences = { ...preferences, ...next };
-  for (const key of ['data','images','references','versions']) labels[key] = preferences.categoryLabels?.[key] || ({data:'配套数据',images:'插图素材',references:'参考来源',versions:'历史版本'})[key];
-  document.querySelectorAll('#relation-filter option').forEach(option=>{if(labels[option.value])option.textContent=labels[option.value];});
+  syncCatalog();
   if(typeof applyPersonalization==='function') applyPersonalization();
   const floating = preferences.windowMode === 'floating';
   document.body.classList.toggle('is-floating', floating);
+  if (!floating) delete document.body.dataset.panel;
   document.body.classList.toggle('list-view', preferences.layout === 'list');
   if (typeof renderHandoff === 'function') renderHandoff();
   $('#compact').title = '收起为悬浮球';
@@ -151,7 +170,7 @@ function promptNextDescription() {
   if (!pendingDescriptions.length) return;
   const id = pendingDescriptions[0], file = project.files.find(f => f.id === id);
   selected = id;
-  openModal('填写文件说明', `<div class="quick-note-file">${esc(file.name)}</div><label class="field">用途说明<textarea id="quick-note" rows="4" maxlength="4000" placeholder="填写用途">${esc(file.note)}</textarea></label>`, `<button class="secondary" id="note-later">稍后填写</button><button class="primary" id="note-save">${pendingDescriptions.length > 1 ? '保存并下一个' : '保存说明'}</button>`);
+  openModal('填写文件说明', `<div class="quick-note-file">${esc(file.name)}</div><label class="field">用途说明（选填）<textarea id="quick-note" rows="4" maxlength="4000" placeholder="${esc(noteExample(file.relation))}">${esc(file.note)}</textarea></label>`, `<button class="secondary" id="note-later">稍后填写</button><button class="primary" id="note-save">${pendingDescriptions.length > 1 ? '保存并下一个' : '保存说明'}</button>`);
   $('#modal').classList.add('note-modal');
   let noteCheckpoint = false;
   $('#quick-note').oninput = event => {
@@ -193,12 +212,11 @@ function sectorPath(start, end) {
   return `M${p[0]} A204 204 0 0 1 ${p[1]} L${p[2]} A105 105 0 0 0 ${p[3]} Z`;
 }
 function renderWheel() {
-  const angles = [-90, 0, 90, 180];
-  const sectors = (preferences.categoryOrder || ['data','images','references','versions']).map((key,index)=>({key,angle:angles[index]}));
-  $('#wheel').innerHTML = sectors.map(({ key, angle }) => {
-    const [x, y] = point(155, angle), count = project.files.filter(f => f.relation === key).length;
-    return `<g><path class="sector ${key}" d="${sectorPath(angle - 44, angle + 44)}" data-relation="${key}" role="button" tabindex="0" aria-label="${count ? '查看' : '添加'}${labels[key]}，已有${count}个文件"/><g transform="translate(${x - 12},${y - 30})" class="sector-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icons[key]}</svg></g><text class="sector-label" x="${x}" y="${y + 18}">${labels[key]}</text>${count ? `<text class="sector-sub" x="${x}" y="${y + 41}">${project.files.filter(f=>f.relation===key && f.note.trim()).length}/${count} 已说明</text>` : ''}</g>`;
-  }).join('');
+  const sectors=catalog.sectors(project.categories);
+  const counts=countRelations(project.files);
+  const extra=project.categories.slice(5);
+  counts.more=extra.reduce((sum,c)=>sum+counts[c.id],0);
+  $('#wheel').innerHTML=wheelMarkup(sectors,counts);
   const main = project.files.find(f => f.relation === 'main');
   $('#main-drop').classList.toggle('filled', !!main);
   $('#main-icon').innerHTML = icon(main ? 'main' : 'upload');
@@ -207,6 +225,7 @@ function renderWheel() {
   $('#main-drop').title = main ? `${main.name}\n点击编辑说明，拖入文件可替换` : '点击选择主文件，也可以把文件拖到这里';
 }
 function renderList() {
+  if($('#inline-note'))return;
   const files = project.files.filter(f => (filter === 'all' || f.relation === filter) && `${f.name} ${f.note} ${f.versionLabel || ''} ${f.contributor || ''}`.toLowerCase().includes(query.toLowerCase()) && (!onlyUnfilled || !f.note.trim()) && (statusFilter === 'all' || (f.relation === 'versions' ? 'history' : (f.status || 'unspecified')) === statusFilter));
   $('#list-title').innerHTML = `${filter === 'all' ? '全部材料' : esc(labels[filter])} <span>${files.length}</span>`;
   $('#file-list').innerHTML = files.length ? files.map(f => {
@@ -217,7 +236,7 @@ function renderList() {
     const state = ({unspecified:'未标注',draft:'草稿',needsChanges:'待修改',final:'已定稿',history:project.includeHistory === false ? '历史版本 · 不交付' : '历史版本'})[statusKey];
     const metaParts = [f.versionLabel || '', changed ? '磁盘已更新' : ''].filter(Boolean).map(esc);
     const meta = `<span class="file-status-chip status-${statusKey}">${esc(state)}</span>${metaParts.length ? `<span>${metaParts.join(' · ')}</span>` : ''}`;
-    return `<div class="file-row status-${statusKey} ${f.id === selected ? 'selected' : ''} ${missing ? 'missing' : ''}" data-id="${esc(f.id)}" role="group" aria-label="${esc(f.name)}，${esc(state)}"><label class="file-check"><input type="checkbox" data-select-id="${esc(f.id)}" aria-label="选择 ${esc(f.name)}"></label><button class="file-select" draggable="true" data-drag-file="${esc(f.id)}" aria-pressed="${f.id === selected}" aria-label="编辑 ${esc(f.name)} 的说明"><span class="file-badge" aria-hidden="true">${esc(ext)}</span><span class="file-info"><span class="file-name" title="${esc(f.name)}">${esc(f.name)}${missing ? '<span class="missing-tag">找不到</span>' : ''}</span><span class="file-note ${f.note.trim() ? '' : 'unfilled'}">${esc(f.note.trim() || '待写说明')}</span><span class="file-meta">${meta}</span></span><span class="file-category">${esc(labels[f.relation])}</span></button><button class="file-open" data-open="${esc(f.id)}" aria-label="打开原文件 ${esc(f.name)}" title="打开原文件核对内容" ${missing ? 'disabled' : ''}>${icon('external')}</button><button class="file-remove" data-remove="${esc(f.id)}" aria-label="移除 ${esc(f.name)}" title="从项目移除，保留原文件">${icon('close')}</button></div>`;
+    return `<div class="file-row status-${statusKey} ${f.id === selected ? 'selected' : ''} ${missing ? 'missing' : ''}" data-id="${esc(f.id)}" role="group" aria-label="${esc(f.name)}，${esc(state)}"><label class="file-check"><input type="checkbox" data-select-id="${esc(f.id)}" aria-label="选择 ${esc(f.name)}"></label><button class="file-select" draggable="true" data-drag-file="${esc(f.id)}" aria-pressed="${f.id === selected}" aria-label="编辑 ${esc(f.name)} 的说明"><span class="file-badge" aria-hidden="true">${esc(ext)}</span><span class="file-info"><span class="file-name" title="${esc(f.name)}">${esc(f.name)}${missing ? '<span class="missing-tag">找不到</span>' : ''}</span><span class="file-note ${f.note.trim() ? '' : 'unfilled'}">${esc(f.note.trim() || '＋ 添加说明')}</span><span class="file-meta">${meta}</span></span><span class="file-category">${esc(labels[f.relation])}</span></button><button class="file-open" data-open="${esc(f.id)}" aria-label="打开原文件 ${esc(f.name)}" title="打开原文件核对内容" ${missing ? 'disabled' : ''}>${icon('external')}</button><button class="file-remove" data-remove="${esc(f.id)}" aria-label="移除 ${esc(f.name)}" title="从项目移除，保留原文件">${icon('close')}</button></div>`;
   }).join('') : `<div class="empty-list">${query || onlyUnfilled || statusFilter !== 'all' ? '没有匹配的材料' : '暂无材料'}</div>`;
   if(typeof syncBulkSelection==='function')syncBulkSelection();
 }
@@ -236,9 +255,10 @@ function renderEditor() {
     return;
   }
   const missing = missingIds.has(file.id);
-  const phrases = [...new Set([...(quickNotes[file.relation] || []), ...(templateQuickNotes[file.relation] || [])])];
+  const phrases = [...new Set([...(templateQuickNotes[file.relation]||[]),...(quickNotes[file.relation]||[])])];
   const chips = phrases.map(text => `<button type="button" class="note-chip" data-chip="${esc(text)}">${esc(text)}</button>`).join('');
-  $('#file-editor').innerHTML = `<div class="editor-head"><div class="editor-filename" title="${esc(file.path)}">${esc(file.name)}</div><button type="button" class="secondary" id="open-source-file" title="用系统默认程序打开原文件" ${missing ? 'disabled' : ''}>${icon('external')}打开</button></div>${missing ? '<p class="missing-hint">原文件已移动、改名或无法读取。重新定位后保留说明与关系。</p><button class="secondary wide" id="relink-file">重新定位文件</button>' : ''}${changedDiskMap.has(file.id) ? '<p class="changed-hint">已同步磁盘上的最新文件体积与修改时间。</p>' : ''}<label class="field">文件关系<select id="file-relation">${Object.entries(labels).map(([key, label]) => `<option value="${key}" ${file.relation === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label class="field">用途说明<textarea id="file-note" rows="2" data-auto-grow maxlength="4000" placeholder="填写用途">${esc(file.note)}</textarea></label><div class="note-chips" aria-label="快捷用途短语">${chips}</div>${file.relation === 'main' ? '<button class="secondary wide" id="replace-main">更换主文件</button>' : ''}`;
+  $('#file-editor').innerHTML = `<div class="editor-head"><div class="editor-filename" title="${esc(file.path)}">${esc(file.name)}</div><button type="button" class="secondary" id="open-source-file" title="用系统默认程序打开原文件" ${missing ? 'disabled' : ''}>${icon('external')}打开</button></div>${missing ? '<p class="missing-hint">原文件已移动、改名或无法读取。重新定位后保留说明与关系。</p><button class="secondary wide" id="relink-file">重新定位文件</button>' : ''}${changedDiskMap.has(file.id) ? '<p class="changed-hint">已同步磁盘上的最新文件体积与修改时间。</p>' : ''}<label class="field">文件关系<select id="file-relation">${Object.entries(labels).map(([key, label]) => `<option value="${key}" ${file.relation === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label><label class="field">用途说明（选填）<textarea id="file-note" rows="2" data-auto-grow maxlength="4000" placeholder="${esc(noteExample(file.relation))}">${esc(file.note)}</textarea></label><div class="note-chips" aria-label="快捷用途短语">${chips}</div>${file.relation === 'main' ? '<button class="secondary wide" id="replace-main">更换主文件</button>' : ''}`;
+  $('#file-note').addEventListener('focus',()=>onceHint('note','用途说明可留空，也可以写明接收者何时会用到它。'),{once:true});
   $('#open-source-file').onclick = () => openSourceFile(file.id);
   autoGrowTextarea($('#file-note'));
   $('#file-relation').onchange = async event => {
@@ -270,9 +290,10 @@ function renderEditor() {
   if(typeof renderFilePreview==='function')renderFilePreview(file);
 }
 function render() {
+  syncCatalog();
   $('#total-count').textContent = project.files.length;
   $('#all-files').classList.toggle('active', filter === 'all');
-  $('#relation-nav').innerHTML = Object.entries(labels).map(([key, label]) => `<button class="nav-item ${filter === key ? 'active' : ''}" data-filter="${key}" data-relation="${key}"><i class="relation-dot" style="--relation-color:${colors[key]}"></i>${label}<span>${project.files.filter(f => f.relation === key).length}</span></button>`).join('');
+  $('#relation-nav').innerHTML = Object.entries(labels).map(([key, label]) => `<button class="nav-item ${filter === key ? 'active' : ''}" data-filter="${key}" data-relation="${key}"><i class="relation-dot" style="--relation-color:${colors[key]}"></i>${esc(label)}<span>${project.files.filter(f => f.relation === key).length}</span></button>`).join('');
   if ($('#relation-filter')) $('#relation-filter').value = filter;
   if (document.activeElement !== $('#project-title')) $('#project-title').value = project.title;
   if (document.activeElement !== $('#floating-title')) $('#floating-title').value = project.title === '未命名交付包' ? '' : project.title;
@@ -288,13 +309,14 @@ function render() {
   if(typeof syncWorkspaceView==='function')syncWorkspaceView();
 }
 function countRelations(files) {
-  const counts = { main: 0, data: 0, images: 0, references: 0, versions: 0 };
+  const counts=Object.fromEntries(Object.keys(labels).map(k=>[k,0]));
   for (const file of files) if (counts[file.relation] !== undefined) counts[file.relation] += 1;
   return counts;
 }
-function mergeAccepted(fresh, relation) {
+function mergeAccepted(fresh, relation,replacements) {
   commit(() => {
     if (relation === 'main') project.files.forEach(f => { if (f.relation === 'main') f.relation = 'versions'; });
+    applyReplacements(replacements);
     project.files.push(...fresh); selected = fresh[0].id;
     if (relation === 'main' && (!project.title.trim() || project.title === '未命名交付包')) {
       const stem = deriveTitle(fresh[0].name);
@@ -312,22 +334,26 @@ async function ingestInspection(result, relation, { confirm = true, notify = tru
     seen.add(key);
     return true;
   });
+  const replacements=notify?await resolveConflicts(fresh):[];
+  if(replacements===null)return null;
   if (fresh.length && relation === 'main' && project.files.some(file => file.relation === 'main') && confirm) {
     if (!await confirmReplace('替换主文件', '原来的主文件会保留，并自动归入历史版本。')) return null;
   }
-  if (project.files.length + fresh.length > 2000) {
+  if (project.files.length + fresh.length - new Set(replacements).size > 2000) {
     const message = '每个项目最多支持 2000 个文件，请拆分为多个交付包。';
     if (notify) { toast(message, true); return null; }
     throw new Error(message);
   }
-  if (fresh.length) mergeAccepted(fresh, relation);
+  if (fresh.length) mergeAccepted(fresh, relation,replacements);
   const summary = { added: fresh.length, ids: fresh.map(file => file.id), duplicates, rejected: result.rejected || [] };
   if (notify) {
     const messages = [];
-    if (summary.added) messages.push(`已添加 ${summary.added} 个${labels[relation]}`);
+    if(summary.added)messages.push(`已添加 ${summary.added} 份 · ${labels[fresh[0].relation]}`);
     if (duplicates.length) messages.push(`已跳过重复文件：${duplicates.slice(0,3).join('、')}${duplicates.length>3?` 等 ${duplicates.length} 份`:''}`);
     if (summary.rejected.length) messages.push(summary.rejected.map(file => `${file.name}：${file.reason}`).join('\n'));
     if (messages.length) toast(messages.join('\n'), !!summary.rejected.length, !!summary.added);
+    if(duplicates.length)offerLocate(result.accepted,fresh);
+    if(summary.added)firstAttachment(fresh);
   }
   if(summary.added && typeof notifyFloatingCollection==='function')notifyFloatingCollection(summary.added);
   return summary;
@@ -347,7 +373,9 @@ async function ingestSmartInspection(result) {
     seen.add(key);
     return true;
   });
-  if (project.files.length + fresh.length > 2000) {
+  const replacements=await resolveConflicts(fresh);
+  if(replacements===null)return null;
+  if (project.files.length + fresh.length - new Set(replacements).size > 2000) {
     toast('每个项目最多支持 2000 个文件，请拆分为多个交付包。', true);
     return null;
   }
@@ -356,7 +384,9 @@ async function ingestSmartInspection(result) {
     if (hasMain && file.relation === 'main') file.relation = 'references';
   }
   if (fresh.length) {
+    if(!await reviewSmart(fresh))return null;
     commit(() => {
+      applyReplacements(replacements);
       project.files.push(...fresh);
       const addedMain = fresh.find(f => f.relation === 'main');
       selected = (addedMain || fresh[0]).id;
@@ -374,6 +404,8 @@ async function ingestSmartInspection(result) {
   if (duplicates.length) messages.push(`已跳过 ${duplicates.length} 个重复文件`);
   if (result.rejected?.length) messages.push(result.rejected.map(file => `${file.name}：${file.reason}`).join('\n'));
   if (messages.length) toast(messages.join('\n'), !!result.rejected?.length);
+  if(duplicates.length)offerLocate(result.accepted,fresh);
+  if(fresh.length)firstAttachment(fresh);
   if (fresh.length && preferences.descriptionMode === 'each') {
     if (fresh.length <= 20) { pendingDescriptions.push(...fresh.map(f => f.id)); promptNextDescription(); }
     else toast('批量加入较多文件，已改为稍后在工作区统一填写说明');
@@ -426,12 +458,19 @@ async function relinkSelected() {
     toast(`已重新定位：${next.name}`);
   } catch (error) { toast(error.message, true); }
 }
-function chooseRelation(title, message, includeMain = false, includeSmart = false) {
+function chooseRelation(title, includeMain = false, includeSmart = false) {
   const entries = Object.entries(labels).filter(([k]) => includeMain || k !== 'main');
   const smartBtn = includeSmart ? '<button class="primary" data-add="smart">一键智能分类</button>' : '';
-  openModal(title, `<p>${esc(message)}</p>`, smartBtn + entries.map(([k, v]) => `<button class="secondary" data-add="${k}">${v}</button>`).join(''));
+  const examples={data:'表格、问卷、数据集',images:'照片、截图、视频',references:'论文、书籍、引用资料',versions:'初稿、修改前的备份',other:'暂不确定的材料'};
+  const buttons=entries.map(([k,v])=>{
+    const example=catalog.defaults.find(c=>c.id===k)?.label===v?examples[k]:'';
+    return `<button class="secondary" data-add="${k}">${esc(v)}${example?`<span>${example}</span>`:''}</button>`;
+  }).join('');
+  openModal(title,`<div class="relation-choices">${buttons}</div>`,smartBtn);
+
 }
 async function chooseTarget(relation) {
+  if(relation==='more')return moreCategory(chooseTarget);
   if (relation === 'main') {
     const main = project.files.find(f => f.relation === 'main');
     if (main && preferences.windowMode === 'floating') {
@@ -459,10 +498,16 @@ function findDropTarget(node) {
   return null;
 }
 document.addEventListener('dragover', event => {
-  event.preventDefault(); clearDrag();
+  event.preventDefault();
   const target = findDropTarget(event.target);
-  if (target && !busy) { document.body.classList.add('is-dragging'); target.element.classList.add('drag-over'); event.dataTransfer.dropEffect = typeof draggedFileId!=='undefined' && draggedFileId ? 'move' : 'copy'; if(typeof showDropIntent==='function')showDropIntent(event,target); }
-  else event.dataTransfer.dropEffect = 'none';
+  if (!target || busy) { clearDrag(); event.dataTransfer.dropEffect = 'none'; return; }
+  if (!target.element.classList.contains('drag-over')) {
+    document.querySelector('.drag-over')?.classList.remove('drag-over');
+    document.body.classList.add('is-dragging');
+    target.element.classList.add('drag-over');
+  }
+  event.dataTransfer.dropEffect = draggedFileId ? 'move' : 'copy';
+  showDropIntent(event, target);
 });
 document.addEventListener('dragleave', event => { if (!event.relatedTarget) clearDrag(); });
 document.addEventListener('drop', async event => {
@@ -470,6 +515,13 @@ document.addEventListener('drop', async event => {
   if (busy) return;
   const target = findDropTarget(event.target);
   if (!target) { toast(document.body.classList.contains('list-view') ? '请把文件拖到主文件卡片、材料列表或左侧分类' : '请把文件拖到圆心或对应的关系扇区'); return; }
+  if(target.relation==='more'){
+    const ids=[...draggedFileIds], paths=window.orbit.pathsForFiles(event.dataTransfer.files);
+    return moreCategory(async key=>{
+      try{if(ids.length)await changeFileRelations(ids,key);else await addInspected(await call('inspect-files',paths,key),key);}
+      catch(err){toast(err.message,true);}
+    });
+  }
   if(typeof draggedFileId!=='undefined' && draggedFileId){await moveDraggedFile(target.relation);return;}
   try {
     const paths = window.orbit.pathsForFiles(Array.from(event.dataTransfer.files));
@@ -479,7 +531,7 @@ document.addEventListener('drop', async event => {
       if (!project.files.some(f => f.relation === 'main') && paths.length === 1) relation = 'main';
       else {
         pendingDroppedPaths = paths;
-        chooseRelation('拖入的材料归入哪种关系？', '可以直接一键智能分类，或手动归入指定关系。', paths.length === 1, paths.length > 1);
+        chooseRelation('选择材料分类', paths.length === 1, true);
         return;
       }
     }
@@ -488,6 +540,8 @@ document.addEventListener('drop', async event => {
 });
 $('#file-list').onclick = event => {
   if (busy) return;
+  const note=event.target.closest('.file-note');
+  if(note){editInlineNote(note);return;}
   const openBtn = event.target.closest('[data-open]');
   if (openBtn) { openSourceFile(openBtn.dataset.open); return; }
   const remove = event.target.closest('[data-remove]');
@@ -508,17 +562,17 @@ $('#search').oninput = event => { query = event.target.value; renderList(); };
 let pendingPickMode = 'files';
 $('#add-file').onclick = () => {
   if (!project.files.some(f => f.relation === 'main')) { pickFiles('main'); return; }
-  if (filter !== 'all') { pickFiles(filter); return; }
+  if (filter !== 'all'&&filter!=='main') { pickFiles(filter); return; }
   pendingPickMode = 'files';
-  chooseRelation('添加哪种关联材料？', '选择它与主文件的关系。也可把文件夹直接拖到对应扇区。');
+  chooseRelation('选择材料分类');
 };
 $('#add-folder').onclick = () => {
   if (!project.files.some(f => f.relation === 'main')) { toast('请先添加主文件，再导入关联文件夹', true); return; }
   if (filter !== 'all' && filter !== 'main') { pickFolder(filter); return; }
   pendingPickMode = 'folder';
-  chooseRelation('文件夹归入哪种关系？', '将展开文件夹内的文件并加入对应分类（隐藏文件会跳过）。');
+  chooseRelation('选择文件夹内材料的分类');
 };
-$('#modal-actions').onclick = async event => {
+$('#modal-actions').onclick = $('#modal-body').onclick = async event => {
   const relation = event.target.closest('[data-add]')?.dataset.add;
   if (!relation) return;
   const dropped = pendingDroppedPaths;
@@ -555,6 +609,7 @@ $('#undo').innerHTML = icon('undo') + '撤销';
 $('#undo').onclick = async () => {
   if (!history.length || busy) return;
   busy = true;
+  const before = captureFileState();
   project = JSON.parse(history.pop());
   changedDiskMap.clear();
   pendingDescriptions = pendingDescriptions.filter(id => project.files.some(f => f.id === id));
@@ -563,11 +618,15 @@ $('#undo').onclick = async () => {
   busy = false;
   render();
   persist();
+  highlightFileChanges(before);
   toast('已撤销上一步');
 };
 const sceneTemplates = {
+  thesis:{name:'毕业论文',title:'毕业论文提交',description:'请先阅读定稿，实验数据与论文插图可按章节查阅。',notes:{main:['学位论文定稿'],data:['用于复核实验结果'],references:['第二章文献综述']}},
+  delivery:{name:'项目交付',title:'项目交付',description:'请先阅读交付说明，按项目文档配置运行环境。',notes:{main:['交付与部署说明'],data:['项目源码与运行配置'],other:['验收测试记录']}},
+  custom:{name:'个人分类模板',title:'未命名交付包',description:'',notes:{}},
   course: {
-    name: '课程作业 / 论文提交', title: '课程作业提交',
+    name: '课程作业', title: '课程作业提交',
     description: '提交说明：\n1. 主文件为最终提交版本。\n2. 配套数据与图片用于核对正文内容。\n3. 历史版本仅供对照，请勿作为提交版。',
     notes: { main: ['课程最终提交版', '论文最终正文'], data: ['正文图表原始数据', '课程实验记录'], references: ['论文引用文献', '课程要求与评分标准'] }
   },
@@ -600,9 +659,9 @@ async function createNewProject(templateKey = null) {
   clearWorkspaceTransientState();
   templateQuickNotes = template?.notes || {};
   commit(() => {
-    project = { version: 1, title: template?.title || '未命名交付包', description: template?.description || '', includeHistory: preferences.defaultIncludeHistory !== false, files: [] };
+    project = { version: 1, scene:templateKey, categories:rowsForScene(templateKey), title: template?.title || '未命名交付包', description: template?.description || '', includeHistory: preferences.defaultIncludeHistory !== false, files: [] };
   });
-  if (template) toast(`已按“${template.name}”建立说明框架，添加文件后可用模板快捷短语`);
+  if(template)toast('已应用'+template.name);
 }
 function closeTopbarMenu() {
   const menu = $('#topbar-menu');
@@ -623,7 +682,7 @@ function toggleTopbarMenu(anchor, html) {
   menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, rect.right - menu.offsetWidth))}px`;
 }
 $('#new-menu-btn').onclick = () => {
-  const items = Object.entries(sceneTemplates).map(([key, item]) => `<button type="button" class="menu-item" role="menuitem" data-template="${key}"><span>${esc(item.name)}</span><small>预填交付说明与快捷短语</small></button>`).join('');
+  const items = Object.entries(sceneTemplates).filter(([k])=>k!=="custom"||preferences.personalCategories?.length).map(([key, item]) => `<button type="button" class="menu-item" role="menuitem" data-template="${key}"><span>${esc(item.name)}</span><small>${rowsForScene(key).map(c=>esc(c.label)).join(" · ")}</small></button>`).join('');
   toggleTopbarMenu($('#new-menu-btn'), `<div class="menu-caption">选择场景模板</div>${items}`);
 };
 $('#open-menu-btn').onclick = () => {
@@ -677,11 +736,21 @@ async function openProjectChannel(channel, ...args) {
   } catch (error) { toast(error.message, true); }
 }
 $('#open-project').onclick = () => openProjectChannel('open-project');
-$('#preview').innerHTML = icon('eye') + '预览说明页';
+$('#preview').innerHTML = icon('eye') + '预览交付包';
+function setPreviewSize(expanded) {
+  const control = $('#preview-size');
+  control.setAttribute('aria-pressed', String(expanded));
+  control.title = expanded ? '还原预览' : '放大预览';
+  control.innerHTML = icon(expanded ? 'shrinkPreview' : 'expandPreview');
+}
+$('#preview-size').onclick = () => setPreviewSize($('#preview-size').getAttribute('aria-pressed') !== 'true');
 $('#preview').onclick = async () => {
   try {
     const html = await call('preview', project);
-    openModal('接收者说明页预览', '<iframe title="接收者离线说明页" sandbox="allow-same-origin"></iframe>');
+    setPreviewSize(false);
+
+    openModal('接收者说明页预览', '<iframe id="recipient-preview" title="接收者离线说明页" sandbox="allow-same-origin"></iframe>');
+    $('#modal-title').insertAdjacentHTML('afterbegin', icon('eye'));
     const frame = $('#modal-body iframe');
     frame.onload = () => {
       try {
@@ -694,7 +763,8 @@ $('#preview').onclick = async () => {
             const target = frame.contentDocument.getElementById(href.slice(1));
             if (target) {
               if (target.tagName === 'DETAILS') target.open = true;
-              target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              const instant = preferences.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+              target.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'start' });
             }
             return;
           }
@@ -704,18 +774,22 @@ $('#preview').onclick = async () => {
       } catch {}
     };
     frame.srcdoc = html;
+    onceHint('preview','请核对接收者首先阅读的文件和附件用途');
   } catch (error) { toast(error.message, true); }
 };
-$('#export').innerHTML = icon('export') + '导出文件包';
+$('#export').innerHTML = icon('export') + '导出 ZIP';
 $('#smart-import').innerHTML = icon('sparkle') + '智能分类';
 $('#smart-import').onclick = () => pickSmart();
 $('#add-file').innerHTML = icon('filePlus') + '添加文件';
 $('#add-folder').innerHTML = icon('folderPlus') + '添加文件夹';
-$('#check-handoff').innerHTML = icon('check') + '交付检查';
+$('#check-handoff').innerHTML = icon('check') + '文件检查';
 $('#copy-summary').innerHTML = icon('copy') + '复制交接摘要';
 $('#export').onclick = () => runHandoffExport();
 $('#reveal').onclick = async () => { try { if (exportedPath) await call('reveal-export', exportedPath); } catch (error) { toast(error.message, true); } };
-window.orbit.onProgress(progress => { $('#progress i').style.width = `${progress.percent}%`; $('#progress span').textContent = progress.message; });
+function setProgress(percent) {
+  $('#progress i').style.transform = `scaleX(${Math.min(100, Math.max(0, percent)) / 100})`;
+}
+window.orbit.onProgress(progress => { setProgress(progress.percent); $('#progress span').textContent = progress.message; });
 $('#compact').innerHTML = icon('compact');
 $('#compact').onclick = () => call('background').catch(error => toast(error.message, true));
 $('#open-workspace').onclick = () => enterWorkspace();
@@ -812,6 +886,7 @@ let allowWindowClose = false, closingRequested = false;
 async function prepareClose() {
   if (closingRequested) return;
   closingRequested = true;
+  $('#inline-note')?.blur();
   await initialization;
   clearTimeout(saving);
   try { await call('close-ready', project); allowWindowClose = true; await call('finish-close'); }
@@ -825,6 +900,7 @@ window.addEventListener('beforeunload', event => {
 });
 (async () => {
   try {
+    if(document.readyState==='loading')await new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true}));
     const result = await call('bootstrap');
     project = result.project;
     guideVersionRequired = result.guideVersion || 1;

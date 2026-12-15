@@ -1,6 +1,6 @@
 {
   "name": "file-orbit",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "文件关系打包盘，让说明跟着文件一起交付",
   "main": "src/main.cjs",
   "author": "File Orbit",
@@ -13,6 +13,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/core.test.cjs tests/selection.test.cjs tests/share.test.cjs tests/preview.test.cjs",
+    "test:upgrade": "node tests/upgrade.cjs",
     "test:ui": "node tests/ui.cjs",
     "test:picker": "node tests/picker.cjs",
     "test:floating": "node tests/floating.cjs",

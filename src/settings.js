@@ -1,11 +1,4 @@
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-const CATEGORY_SLOTS = ['上方', '右侧', '下方', '左侧'];
-const CATEGORY_META = {
-  data: { label: '配套数据', hint: '表格、数据集、源码等支撑材料', path: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M15 10v10"/>' },
-  images: { label: '插图素材', hint: '截图、设计稿、演示配图', path: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-4 4-2-2-4 4"/>' },
-  references: { label: '参考来源', hint: '文献、链接说明、原始问卷', path: '<path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M14 3v6h6"/>' },
-  versions: { label: '历史版本', hint: '旧稿、修改前备份', path: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/>' }
-};
 const SHORTCUT_META = [
   ['capture', '放入选中的文件', '在资源管理器选中文件后按下，直接弹出放入圆盘', true],
   ['captureAlt', '备用放入组合', '与上一条功能相同，可按习惯保留或关闭', true],
@@ -18,8 +11,10 @@ document.querySelector('#settings-page').innerHTML = `
 <main class="settings-content"><div class="settings-inner">
 <div class="settings-page-heading"><h2 id="settings-title">外观</h2><span id="preferences-state" role="status"></span></div>
 <section id="settings-appearance" class="settings-section">
+<label class="preference-row"><span>关闭工作区时</span><select data-preference="closeAction"><option value="ball">收起到悬浮球</option><option value="minimize">最小化到任务栏</option><option value="quit">退出软件</option></select></label>
 <label class="preference-row"><span>界面模式</span><select data-preference="themeMode"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
-<div class="color-setting"><h3>强调色</h3><div class="accent-grid" role="group" aria-label="强调色"><button type="button" class="accent-choice" data-accent="violet" aria-pressed="false"><i style="background:#6150a3"></i><span>紫罗兰</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="blue" aria-pressed="false"><i style="background:#286681"></i><span>湖蓝</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="green" aria-pressed="false"><i style="background:#3d7057"></i><span>松绿</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="graphite" aria-pressed="false"><i style="background:#494953"></i><span>石墨</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="rose" aria-pressed="false"><i style="background:#9b405d"></i><span>玫瑰</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="amber" aria-pressed="false"><i style="background:#8b5b1b"></i><span>琥珀</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="teal" aria-pressed="false"><i style="background:#21736d"></i><span>青碧</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="indigo" aria-pressed="false"><i style="background:#4658a1"></i><span>靛青</span><span class="accent-check" aria-hidden="true">✓</span></button></div><div class="appearance-preview" aria-label="配色预览"><span class="preview-file">课程报告.docx</span><span class="preview-selection">已选中</span><span class="preview-button">导出文件包</span></div></div>
+<label class="preference-row"><span>减少动画</span><input type="checkbox" data-preference="reduceMotion"></label>
+<div class="color-setting"><h3>强调色</h3><div class="accent-grid" role="group" aria-label="强调色"><button type="button" class="accent-choice" data-accent="violet" aria-pressed="false"><i style="background:#6150a3"></i><span>紫罗兰</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="blue" aria-pressed="false"><i style="background:#286681"></i><span>湖蓝</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="green" aria-pressed="false"><i style="background:#3d7057"></i><span>松绿</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="graphite" aria-pressed="false"><i style="background:#494953"></i><span>石墨</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="rose" aria-pressed="false"><i style="background:#9b405d"></i><span>玫瑰</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="amber" aria-pressed="false"><i style="background:#8b5b1b"></i><span>琥珀</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="teal" aria-pressed="false"><i style="background:#21736d"></i><span>青碧</span><span class="accent-check" aria-hidden="true">✓</span></button><button type="button" class="accent-choice" data-accent="indigo" aria-pressed="false"><i style="background:#4658a1"></i><span>靛青</span><span class="accent-check" aria-hidden="true">✓</span></button></div><div class="appearance-preview" aria-label="配色预览"><span class="preview-file">课程报告.docx</span><span class="preview-selection">已选中</span><span class="preview-button">导出 ZIP</span></div></div>
 <div class="settings-group"><h3>工作区</h3>
 <label class="preference-row"><span>默认视图</span><select data-preference="layout"><option value="orbit">圆盘</option><option value="list">列表</option></select></label>
 <label class="preference-row"><span>列表密度</span><select data-preference="density"><option value="standard">舒适</option><option value="compact">紧凑</option></select></label>
@@ -36,27 +31,17 @@ document.querySelector('#settings-page').innerHTML = `
 <label class="preference-row"><span>拖动后贴边吸附</span><input type="checkbox" data-preference="ballSnap"></label>
 <label class="preference-row"><span>拖入文件时展开圆盘</span><input type="checkbox" data-preference="ballDragExpand"></label>
 <button id="try-ball" class="secondary">收起为悬浮球</button></div></div></section>
-<section id="settings-categories" class="settings-section" hidden><div class="category-editor">
-  <div class="category-editor-head">
-    <div><h3>分类名称与位置</h3></div>
-    <button id="reset-categories" class="secondary small">恢复默认</button>
-  </div>
-  <div class="category-editor-body">
-    <div class="wheel-preview" id="wheel-preview" aria-live="polite"></div>
-    <div class="category-cards">${['data', 'images', 'references', 'versions'].map(key => `
-      <div class="category-card" data-category-card="${key}">
-        <div class="category-card-head">
-          <span class="category-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${CATEGORY_META[key].path}</svg></span>
-          <div class="category-card-title"><strong data-category-original="${key}">${CATEGORY_META[key].label}</strong></div>
-
-        </div>
-        <label class="category-field">显示名称<input maxlength="12" data-category-label="${key}" placeholder="${CATEGORY_META[key].label}" aria-label="${CATEGORY_META[key].label}的显示名称"></label>
-        <label class="category-field">放在圆盘<select data-category-slot="${key}" aria-label="${CATEGORY_META[key].label}放在圆盘的哪个方向">${CATEGORY_SLOTS.map((slot, index) => `<option value="${index}">${slot}</option>`).join('')}</select></label>
-      </div>`).join('')}</div>
-  </div>
-</div>
+<section id="settings-categories" class="settings-section" hidden>
+<div class="catalog-bar"><h3>当前项目</h3><button class="quiet" id="reset-categories">恢复默认</button><button class="secondary" id="save-template">存为个人模板</button><button class="primary" id="add-category">＋ 新建分类</button></div>
+<div class="category-editor-body"><div class="wheel-preview" id="wheel-preview" inert></div><div id="catalog-list"></div></div>
+<div class="catalog-bar"><button id="default-categories" class="secondary">设为新项目默认分类</button></div>
 </section>
 <section id="settings-collection" class="settings-section" hidden>
+<div class="settings-group"><h3>导出 ZIP</h3>
+<label class="preference-row"><span>导出完成后</span><select data-preference="afterExport"><option value="select">打开目录并选中文件</option><option value="folder">仅打开所在文件夹</option><option value="none">留在工作区</option></select></label>
+<div class="preference-row"><span id="export-directory">文档</span><button class="quiet" id="clear-directory">恢复默认</button><button class="secondary" id="pick-directory">选择默认目录</button></div>
+<label class="preference-row"><span>记住上次导出位置</span><input type="checkbox" data-preference="rememberExport"></label>
+<label class="preference-row"><span>同名时自动编号</span><input type="checkbox" data-preference="numberExports"></label></div>
 <label class="preference-row"><span>填写说明</span><select data-preference="descriptionMode"><option value="later">先收集，稍后填写</option><option value="each">每次添加后填写</option></select></label>
 <label class="preference-row"><span>压缩策略</span><select data-preference="compressionMode"><option value="smart">智能加速</option><option value="max">体积优先</option><option value="store">仅打包</option></select></label>
 <div class="settings-group"><h3>历史版本</h3><label class="preference-row"><span>新项目默认包含</span><input type="checkbox" data-preference="defaultIncludeHistory"></label><label class="preference-row"><span>当前项目包含</span><input type="checkbox" id="include-history"></label></div></section>
@@ -102,9 +87,6 @@ const windowIcons = {
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
 };
 const defaultShortcuts = { capture: 'CommandOrControl+1', captureAlt: 'CommandOrControl+7', panel: 'CommandOrControl+Alt+O', save: 'CommandOrControl+S', undo: 'CommandOrControl+Z' };
-const defaultCategoryLabels = { data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
-const defaultCategoryOrder = ['data', 'images', 'references', 'versions'];
-
 function formatAccelerator(accelerator) {
   if (!accelerator) return '未设置';
   return accelerator.split('+').map(part => ({ CommandOrControl: 'Ctrl', Control: 'Ctrl', Command: 'Win', Super: 'Win', Alt: 'Alt', Shift: 'Shift' })[part] || part).join(' + ');
@@ -131,44 +113,6 @@ function renderShortcutButtons() {
     button.classList.toggle('is-empty', !(preferences.shortcuts?.[action] ?? defaultShortcuts[action]));
   });
 }
-function previewSector(start, end) {
-  const radius = 88, inner = 42, center = 100;
-  const point = angle => { const rad = angle * Math.PI / 180; return [center + radius * Math.cos(rad), center + radius * Math.sin(rad)]; };
-  const innerPoint = angle => { const rad = angle * Math.PI / 180; return [center + inner * Math.cos(rad), center + inner * Math.sin(rad)]; };
-  const [x1, y1] = point(start), [x2, y2] = point(end), [x3, y3] = innerPoint(end), [x4, y4] = innerPoint(start);
-  return `M${x1} ${y1} A${radius} ${radius} 0 0 1 ${x2} ${y2} L${x3} ${y3} A${inner} ${inner} 0 0 0 ${x4} ${y4} Z`;
-}
-function renderCategoryPreview() {
-  const el = document.querySelector('#wheel-preview');
-  if (!el) return;
-  const order = preferences.categoryOrder || defaultCategoryOrder;
-  const labels = preferences.categoryLabels || defaultCategoryLabels;
-  const angles = [-90, 0, 90, 180];
-  el.innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="圆盘分类预览">
-    ${order.map((key, index) => {
-      const angle = angles[index], rad = angle * Math.PI / 180, x = 100 + 65 * Math.cos(rad), y = 100 + 65 * Math.sin(rad);
-      return `<path class="preview-sector ${key}" d="${previewSector(angle - 44, angle + 44)}"/><text class="preview-label" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle">${escapeHtml(labels[key] || defaultCategoryLabels[key])}</text>`;
-    }).join('')}
-    <circle class="preview-core" cx="100" cy="100" r="38"/>
-    <text class="preview-core-text" x="100" y="104" text-anchor="middle">主文件</text>
-  </svg>`;
-}
-function syncCategorySettings() {
-  const order = preferences.categoryOrder || defaultCategoryOrder;
-  const labels = preferences.categoryLabels || defaultCategoryLabels;
-  order.forEach((key, index) => {
-    const slotLabel = document.querySelector(`[data-category-slotlabel="${key}"]`);
-    if (slotLabel) slotLabel.textContent = CATEGORY_SLOTS[index];
-  });
-  document.querySelectorAll('[data-category-slot]').forEach(select => {
-    const index = order.indexOf(select.dataset.categorySlot);
-    select.value = String(index >= 0 ? index : 0);
-  });
-  document.querySelectorAll('[data-category-label]').forEach(input => {
-    if (input.dataset.dirty !== 'true') input.value = labels[input.dataset.categoryLabel] || '';
-  });
-  renderCategoryPreview();
-}
 function updateMaximizeButton(maximized = false) {
   const btn = document.querySelector('#maximize-window');
   if (!btn) return;
@@ -179,6 +123,7 @@ function updateMaximizeButton(maximized = false) {
   btn.setAttribute('aria-pressed', String(!!maximized));
 }
 function applyPersonalization() {
+  document.documentElement.classList.toggle('reduce-motion', preferences.reduceMotion === true);
   if(preferences.windowMode==='floating') {
     if(typeof closeHelpCenter==='function')closeHelpCenter();
     document.querySelector('#settings-page').hidden=true;
@@ -201,6 +146,11 @@ function applyPersonalization() {
   document.body.classList.toggle('show-metadata',preferences.showMetadata===true);
   document.querySelectorAll('[data-accent]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.accent===preferences.accent)));
   syncCategorySettings();
+  const directory=document.querySelector('#export-directory');
+  directory.textContent=preferences.exportDirectory||'默认目录 · 文档';
+  directory.title=directory.textContent;
+  document.querySelector('#clear-directory').hidden=!preferences.exportDirectory;
+  document.querySelector('#close-window').title=({ball:'收起到悬浮球',minimize:'最小化到任务栏',quit:'退出软件'})[preferences.closeAction]||'关闭窗口';
   renderShortcutButtons();
   document.querySelectorAll('[data-preference]').forEach(input=>{
     const value=preferences[input.dataset.preference];
@@ -363,7 +313,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const closeBtn = document.querySelector('#close-window');
   if (closeBtn) {
     closeBtn.innerHTML = windowIcons.close;
-    closeBtn.onclick = () => call('background').catch(e => toast(e.message, true));
+    closeBtn.onclick = () => call('close-window').catch(e => toast(e.message, true));
   }
   window.orbit.onMaximized?.(updateMaximizeButton);
   setupResizeHandles();
@@ -382,30 +332,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     finally{input.disabled=false;}
   });
   systemDark.addEventListener('change',()=>{if(preferences.themeMode==='system')applyPersonalization();});
-  document.querySelectorAll('[data-category-label]').forEach(input=>{
-    input.addEventListener('input',()=>{input.dataset.dirty='true';});
-    input.onchange=async()=>{
-      const key=input.dataset.categoryLabel,value=input.value,status=document.querySelector('#preferences-state');input.disabled=true;status.textContent='正在保存…';
-      try{applyPreferences(await call('set-preferences',{categoryLabels:{[key]:value}}));render();status.textContent='已保存';}
-      catch(e){applyPersonalization();status.textContent='保存失败';toast(e.message,true);}
-      finally{input.disabled=false;delete input.dataset.dirty;input.value=preferences.categoryLabels?.[key]||'';}
-    };
-  });
-  document.querySelectorAll('[data-category-slot]').forEach(select=>select.onchange=async()=>{
-    const key=select.dataset.categorySlot,target=Number(select.value);
-    const order=(preferences.categoryOrder||defaultCategoryOrder).filter(item=>item!==key);
-    order.splice(Math.max(0,Math.min(target,order.length)),0,key);
-    const status=document.querySelector('#preferences-state');select.disabled=true;status.textContent='正在保存…';
-    try{applyPreferences(await call('set-preferences',{categoryOrder:order}));render();status.textContent='已更新圆盘位置';}
-    catch(e){applyPersonalization();status.textContent='保存失败';toast(e.message,true);}
-    finally{select.disabled=false;}
-  });
-  document.querySelector('#reset-categories').onclick=async event=>{
-    const button=event.currentTarget,status=document.querySelector('#preferences-state');button.disabled=true;status.textContent='正在保存…';
-    try{applyPreferences(await call('set-preferences',{categoryLabels:{...defaultCategoryLabels},categoryOrder:[...defaultCategoryOrder]}));render();status.textContent='已恢复默认分类';}
-    catch(e){status.textContent='保存失败';toast(e.message,true);}
-    finally{button.disabled=false;}
-  };
+  setupCategoryEditor();
   document.querySelectorAll('[data-shortcut]').forEach(button => button.onclick = () => {
     if (recordingShortcut === button) { stopRecordingShortcut(); return; }
     stopRecordingShortcut();

@@ -1,0 +1,95 @@
+/* Project categories: the same tint, icon and keyboard target in both wheels. */
+#wheel .sector { fill:color-mix(in srgb,var(--sector-tint) 15%,var(--surface)); transform-origin:220px 220px; transition:transform .16s ease-out,fill .16s,stroke .16s }
+#wheel .sector:is(:hover,.drag-over,.category-active) {fill:color-mix(in srgb,var(--sector-tint) 28%,var(--surface));stroke:var(--sector-tint);stroke-width:3}
+#wheel .sector.drag-over {transform:scale(1.035)}
+#wheel .sector-label {font-size:18px;font-weight:600}
+#wheel .sector-sub {font-size:15px}
+#wheel .sector-icon {color:color-mix(in srgb,var(--sector-tint) 72%,var(--ink))}
+#wheel .sector.received {animation:sector-in .58s ease-out}
+@keyframes sector-in { 35% {stroke:var(--sector-tint);stroke-width:5;transform:scale(1.035);fill:color-mix(in srgb,var(--sector-tint) 40%,var(--surface))} }
+.more-picker {margin:auto;border:1px solid var(--line);background:var(--surface);padding:12px;border-radius:14px;max-height:75vh;overflow:auto}
+.more-picker button {display:block;border:0;width:100%;padding:10px 14px;background:transparent;color:var(--ink)}
+.more-picker button:hover {background:var(--soft)}
+.catalog-bar,.catalog-row,.decision-row,.practice-list {display:flex;align-items:center;gap:12px}
+.catalog-bar {flex-wrap:wrap;margin:20px 0}
+.catalog-bar h3 {margin-right:auto}
+.catalog-bar .primary {padding:8px 15px}
+.catalog-row,.decision-row {padding:14px 0;border-bottom:1px solid var(--line)}
+.catalog-row.over {box-shadow:inset 0 2px var(--accent)}
+.catalog-row svg,.icon-select {width:22px;height:22px;flex-shrink:0}
+.catalog-row input[type=color] {padding:2px;border-radius:7px;width:34px;height:34px;cursor:pointer;flex-shrink:0}
+.catalog-row [data-field=label] {min-width:80px;flex:1}
+.catalog-row [data-field=order] {width:112px}
+.catalog-row .handle {font-size:22px;cursor:grab;color:var(--secondary)}
+.icon-select {position:relative}
+.icon-select select {position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.icon-select:focus-within {outline:2px solid var(--focus)}
+#export-directory {flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.decision-row div {flex:1;min-width:0;overflow-wrap:anywhere}
+.decision-row strong {font-weight:550}
+.decision-row small {display:block;margin-top:4px;color:var(--secondary);font-size:13px}
+.decision-row select {width:42%}
+.remember-rule {display:flex;gap:8px;align-items:center;margin-top:18px}
+.practice-list {flex-wrap:wrap;gap:8px;margin:16px 0 24px}
+.practice-list button {font-size:14px}
+.file-note {cursor:text;max-width:100%;width:max-content}
+.file-note:hover {text-decoration:underline;text-underline-offset:3px}
+:root .file-note.unfilled {color:var(--accent);font-weight:500}
+.inline-editor {min-width:0;padding:9px}
+.inline-editor strong {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#inline-note {width:100%;padding:8px;margin-top:5px;resize:vertical}
+#locate-existing {pointer-events:auto;margin-left:12px;border:1px solid currentColor;color:inherit;border-radius:6px;background:transparent;padding:4px 10px}
+.file-row.located {animation:locate 1.4s}
+@keyframes locate {25%,65% {background:var(--soft);box-shadow:inset 3px 0 var(--accent)}}
+#check-handoff.invalid {color:var(--error)}
+#check-handoff:not(.invalid) svg {color:#438a68}
+#export-result {margin:12px 16px 16px;padding:16px}
+#export-result .export-result-actions {display:grid;grid-template-columns:1.2fr 1fr;gap:6px}
+#export-result .export-result-actions button {padding-inline:5px;font-size:13px!important}
+.export-facts {margin:-6px 0 14px;color:var(--secondary)}
+.inspector:has(#export-result:not([hidden])) .export-area {display:none}
+body.is-floating #minimize-window {display:none}
+@media (max-width:900px){
+  .topbar {padding:0 10px;gap:6px}
+  .top-actions {gap:3px}
+  .top-actions .icon-button {width:32px}
+  .catalog-row {gap:6px}
+  .catalog-row .quiet {padding:4px}
+}
+@media(max-width:760px){
+  body:not(.is-floating) .export-area,body:not(.is-floating) #export-result {position:fixed;inset:auto 0 0;z-index:12;margin:0;padding:10px 16px}
+  body:not(.is-floating) .export-area {display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
+  body:not(.is-floating) .inspector:has(#export-result:not([hidden])) .export-area {display:none}
+  .export-check-row {margin:0;justify-content:flex-start}
+  .inspector {padding-bottom:104px}
+  .export-extra {flex-direction:row;margin:0}
+  .export-progress,.export-extra {grid-column:1/-1}
+  #export-result .export-result-actions {grid-template-columns:repeat(4,1fr)}
+  .top-actions .secondary {padding-inline:5px}
+  .top-actions .icon-button {width:28px}
+}
+@media(max-width:646px){.topbar .brand div,.topbar .brand-mark {display:none}.topbar .brand{width:0}.top-actions{flex:1;justify-content:space-between}}
+@media(prefers-reduced-motion:reduce){#wheel .sector,.file-row.located{animation:none!important;transition:none!important}}
+.reduce-motion #wheel .sector,.reduce-motion .file-row.located {animation:none!important;transition:none!important}
+
+body:not(.is-floating) .topbar {-webkit-app-region:no-drag}
+#wheel-preview .sector {fill:color-mix(in srgb,var(--sector-tint) 20%,var(--surface))}
+#wheel-preview .sector-icon svg {width:22px;height:22px}
+#wheel-preview .sector-label {font-size:20px}
+.catalog-row [data-field=label],.catalog-row [data-field=order],.decision-row select,#migrate-category {height:40px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--ink);font:inherit}
+.catalog-row [data-field=label] {width:0}
+@media(max-width:1100px) {#wheel-preview{max-width:215px}}
+
+@media(max-width:760px){
+ body:not(.is-floating) .export-area {grid-template-columns:minmax(0,.95fr) minmax(0,1fr)}
+ .export-summary {white-space:nowrap}
+ .export-area button {white-space:nowrap}
+ body:not(.is-floating) #toast {bottom:124px}
+}
+
+#manual-copy {width:100%;min-height:96px;resize:vertical;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}
+.relation-choices {display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.relation-choices button {flex-direction:column;align-items:start;padding:14px 16px;text-align:left;gap:5px;overflow-wrap:anywhere}
+.relation-choices span {font-size:13px;color:var(--secondary);font-weight:400}
+.is-floating .relation-choices button {padding:10px}
+.is-floating .relation-choices span {display:none}

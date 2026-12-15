@@ -8,7 +8,15 @@ const { Transform } = require('node:stream');
 const archiver = require('archiver');
 const yauzl = require('yauzl');
 
+const categories=require('./categories.js');
+function relationsFor(rows) {
+  if (!rows) return RELATIONS;
+  return {main:RELATIONS.main,...Object.fromEntries(categories.parse(rows).map((c,i)=>[c.id,{
+    label:c.label, folder:String(i+1).padStart(2,'0')+'_'+cleanName(c.label), icon:c.icon
+  }]))};
+}
 const RELATIONS = {
+  other:{label:'其他附件',folder:'05_其他附件'},
   main: { label: '主文件', folder: '00_主文件', hint: '从这个文件开始阅读' },
   data: { label: '配套数据', folder: '01_配套数据', hint: '支撑主文件的数据、表格与计算' },
   images: { label: '插图素材', folder: '02_插图素材', hint: '主文件使用的图片与截图' },
@@ -26,16 +34,18 @@ function cleanName(value) {
 }
 function validateProject(raw) {
   if (!raw || raw.version !== 1 || !Array.isArray(raw.files) || raw.files.length > 2000) throw new Error('这不是有效的 File Orbit 项目文件。');
+  const rows=raw.categories===undefined?undefined:categories.parse(raw.categories);
+  const relations=relationsFor(rows);
   const ids = new Set();
   const files = raw.files.map(file => {
-    if (!file || typeof file.id !== 'string' || !file.id || ids.has(file.id) || typeof file.path !== 'string' || !path.isAbsolute(file.path) || !path.basename(path.resolve(file.path)) || !Object.hasOwn(RELATIONS, file.relation)) throw new Error('项目中的文件信息不完整或关系类型无效。');
+    if (!file || typeof file.id !== 'string' || !file.id || ids.has(file.id) || typeof file.path !== 'string' || !path.isAbsolute(file.path) || !path.basename(path.resolve(file.path)) || !Object.hasOwn(relations, file.relation)) throw new Error('项目中的文件信息不完整或关系类型无效。');
     ids.add(file.id);
     const size = Number(file.size), modified = Number(file.modified);
     return { id: file.id, path: file.path, name: path.basename(file.path), relation: file.relation,
       note: String(file.note || '').slice(0, 4000), status: Object.hasOwn(STATUSES, file.status) ? file.status : 'unspecified', versionLabel: String(file.versionLabel || '').slice(0, 80), contributor: String(file.contributor || '').slice(0, 120), size: Number.isFinite(size) && size >= 0 ? size : 0, modified: Number.isFinite(modified) && modified >= 0 ? modified : 0 };
   });
   if (files.filter(f => f.relation === 'main').length > 1) throw new Error('每个项目只能有一个主文件。');
-  return { version: 1, title: String(raw.title || '未命名交付包').slice(0, 120), description: String(raw.description || '').slice(0, 6000), includeHistory: raw.includeHistory !== false, files };
+  return { version: 1, ...(rows?{categories:rows}:{}), ...(['course','thesis','design','experiment','delivery','custom'].includes(raw.scene)?{scene:raw.scene}:{}), title: String(raw.title || '未命名交付包').slice(0, 120), description: String(raw.description || '').slice(0, 6000), includeHistory: raw.includeHistory !== false, files };
 }
 const MAX_PROJECT_FILES = 2000;
 const MAX_FOLDER_DEPTH = 8;
@@ -74,7 +84,7 @@ async function walkDirectory(directory, relation, accepted, rejected, depth, see
   }
 }
 async function inspectPaths(paths, relation) {
-  if (!Object.hasOwn(RELATIONS, relation) || !Array.isArray(paths)) throw new Error('无效的文件选择。');
+  if (relation!=='main' && !categories.validId(relation) || !Array.isArray(paths)) throw new Error('无效的文件选择。');
   const accepted = [], rejected = [], seen = new Set();
   for (const source of paths.slice(0, MAX_PROJECT_FILES)) {
     try {
@@ -112,7 +122,7 @@ function classifySingleFile(name) {
   if (SMART_DATA_EXTS.has(ext)) return 'data';
   if (SMART_REF_RE.test(stem)) return 'references';
   if (SMART_DOC_EXTS.has(ext)) return 'doc';
-  return 'data';
+  return 'other';
 }
 function docScore(file) {
   const ext = path.extname(file.name).toLowerCase();
@@ -170,14 +180,15 @@ async function preflight(raw) {
   return { missing, changed, changedFiles };
 }
 function deliveryProject(raw) { const project = validateProject(raw); return { ...project, files: project.files.filter(f => project.includeHistory || f.relation !== 'versions') }; }
-function assignArchivePaths(files) {
+function assignArchivePaths(files,rows) {
+  const relations=relationsFor(rows);
   const names = new Set();
   return files.map(file => {
     let filename = cleanName(file.name), count = 1;
     const parsed = path.parse(filename);
     while (names.has(`${file.relation}/${filename}`.toLowerCase())) filename = `${parsed.name} (${++count})${parsed.ext}`;
     names.add(`${file.relation}/${filename}`.toLowerCase());
-    return { ...file, archivePath: `文件/${RELATIONS[file.relation].folder}/${filename}` };
+    return { ...file, archivePath: `文件/${relations[file.relation].folder}/${filename}` };
   });
 }
 const bytes = raw => {
@@ -186,7 +197,7 @@ const bytes = raw => {
 };
 function makeReadme(manifest) {
   const categoryLabels = manifest.categoryLabels && typeof manifest.categoryLabels === 'object' ? manifest.categoryLabels : {};
-  const relations = Object.fromEntries(Object.entries(RELATIONS).map(([key, info]) => [key, { ...info, label: key !== 'main' && typeof categoryLabels[key] === 'string' && categoryLabels[key].trim() ? categoryLabels[key].trim().slice(0, 12) : info.label }]));
+  const relations = manifest.categories ? relationsFor(manifest.categories) : Object.fromEntries(Object.entries(RELATIONS).map(([key, info]) => [key, { ...info, label: key !== 'main' && typeof categoryLabels[key] === 'string' && categoryLabels[key].trim() ? categoryLabels[key].trim().slice(0, 12) : info.label }]));
   return require('./readme.cjs').render(manifest, { RELATIONS: relations, STATUSES, escapeHtml, bytes });
 }
 const ALREADY_COMPRESSED_EXTS = new Set(['.zip', '.7z', '.rar', '.gz', '.tgz', '.bz2', '.xz', '.zst', '.mp4', '.m4v', '.mov', '.mkv', '.avi', '.webm', '.wmv', '.flv', '.mp3', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif', '.heic', '.docx', '.xlsx', '.pptx', '.epub', '.jar', '.whl']);
@@ -207,7 +218,7 @@ async function exportBundle(raw, destination, onProgress = () => {}, options = {
   throwIfAborted();
   const sourceProject = validateProject(raw);
   const project = deliveryProject(sourceProject);
-  const categoryLabels = Object.fromEntries(Object.keys(RELATIONS).filter(key => key !== 'main').map(key => [key, typeof raw?.categoryLabels?.[key] === 'string' && raw.categoryLabels[key].trim() ? raw.categoryLabels[key].trim().slice(0, 12) : RELATIONS[key].label]));
+  const categoryLabels = project.categories ? categories.labels(project.categories) : Object.fromEntries(Object.keys(RELATIONS).filter(key => key !== 'main').map(key => [key, typeof raw?.categoryLabels?.[key] === 'string' && raw.categoryLabels[key].trim() ? raw.categoryLabels[key].trim().slice(0, 12) : RELATIONS[key].label]));
   if (project.files.filter(f => f.relation === 'main').length !== 1) throw new Error('请先设置一个主文件。');
   const check = await preflight(project);
   if (check.missing.length) throw new Error(`以下文件已移动或无法读取：${check.missing.map(f => f.name).join('、')}。请重新定位或移除后导出。`);
@@ -215,9 +226,9 @@ async function exportBundle(raw, destination, onProgress = () => {}, options = {
   if (sourceProject.files.some(f => f.path.toLowerCase() === outputPath.toLowerCase())) throw new Error('导出位置不能覆盖项目中的原文件。');
   const scratch = await fsp.mkdtemp(path.join(os.tmpdir(), 'file-orbit-'));
   const partial = path.join(path.dirname(outputPath), `.file-orbit-${crypto.randomUUID()}.tmp`);
-  const manifest = { format: 'file-orbit-bundle', version: 1, title: project.title, description: project.description, createdAt: new Date().toISOString(), omittedHistory: sourceProject.files.length - project.files.length, categoryLabels, files: [] };
+  const manifest = { format: 'file-orbit-bundle', version: 1, categories:project.categories, scene:project.scene, title: project.title, description: project.description, createdAt: new Date().toISOString(), omittedHistory: sourceProject.files.length - project.files.length, categoryLabels, files: [] };
   try {
-    const plannedFiles = assignArchivePaths(project.files);
+    const plannedFiles = assignArchivePaths(project.files,project.categories);
     for (const [index, file] of plannedFiles.entries()) {
       throwIfAborted();
       const stat = await fsp.stat(file.path);
@@ -272,7 +283,15 @@ async function exportBundle(raw, destination, onProgress = () => {}, options = {
       archive.finalize().catch(err => { cleanup(); reject(signal?.aborted ? makeCancelError() : err); });
     });
     throwIfAborted();
-    await fsp.rename(partial, outputPath);
+    if(options.noOverwrite){
+      // Publish exclusively so a concurrent save cannot overwrite an existing archive.
+      try{await fsp.link(partial,outputPath);}
+      catch(error){
+        if(error.code==='EEXIST')throw Error('导出时出现同名文件，请重新选择保存位置');
+        if(!['EPERM','ENOSYS','EOPNOTSUPP','ENOTSUP','EXDEV'].includes(error.code))throw error;
+        await fsp.copyFile(partial,outputPath,fs.constants.COPYFILE_EXCL);
+      }
+    }else await fsp.rename(partial, outputPath);
     onProgress({ percent: 100, message: '文件与说明已一起打包' });
     return { path: outputPath, count: manifest.files.length, size: (await fsp.stat(outputPath)).size };
   } finally {
@@ -353,6 +372,7 @@ async function importBundleZip(zipPath, targetParentDir) {
   const parentStat = await fsp.stat(parentRoot).catch(() => null);
   if (!parentStat || !parentStat.isDirectory()) throw new Error('选择的解压目标文件夹不存在。');
   const manifest = await peekBundleManifest(resolvedZip);
+  const bundleRelations=relationsFor(manifest.categories);
   const baseFolder = `${cleanName(manifest.title || path.basename(resolvedZip, path.extname(resolvedZip)))}_恢复材料`;
   let extractDir = path.join(parentRoot, baseFolder);
   let suffix = 1;
@@ -363,7 +383,7 @@ async function importBundleZip(zipPath, targetParentDir) {
   const safePrefix = path.resolve(extractDir) + path.sep;
   const expectedByArchive = new Map();
   for (const [index, item] of manifest.files.entries()) {
-    if (!item || typeof item.archivePath !== 'string' || !Object.hasOwn(RELATIONS, item.relation) || !/^[a-f0-9]{64}$/i.test(String(item.sha256 || '')) || !Number.isSafeInteger(Number(item.size)) || Number(item.size) < 0) {
+    if (!item || typeof item.archivePath !== 'string' || !Object.hasOwn(bundleRelations, item.relation) || !/^[a-f0-9]{64}$/i.test(String(item.sha256 || '')) || !Number.isSafeInteger(Number(item.size)) || Number(item.size) < 0) {
       await fsp.rm(extractDir, { recursive: true, force: true }).catch(() => {});
       throw new Error('交付包清单中的文件记录不完整。');
     }
@@ -426,7 +446,7 @@ async function importBundleZip(zipPath, targetParentDir) {
       title: String(manifest.title || '未命名交付包').slice(0, 120),
       description: String(manifest.description || '').slice(0, 6000),
       includeHistory: true,
-      files: rebuiltFiles
+      categories:manifest.categories, scene:manifest.scene, files: rebuiltFiles
     });
     return { project, extractDir };
   } catch (error) {

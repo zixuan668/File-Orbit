@@ -337,3 +337,33 @@ test('ZIP 导入拒绝非交付包、损坏哈希和越界路径', async () => {
   await assert.rejects(importBundleZip(traversal, directory), /非法或重复/);
   assert.equal(await fs.stat(path.join(path.dirname(directory), '越界.txt')).catch(() => null), null);
 });
+
+test('自定义分类随项目保存，拒绝重复名称、越界关系和无效 ID', async () => {
+  const catalog=require('../src/categories.js');
+  const {project}=await fixture();
+  const extra={id:'c_12345678',label:'访谈录音',color:'#4155aa',icon:'folder'};
+  const categories=[...catalog.defaults,extra];
+  const saved=validateProject({...project,categories});
+  assert.deepEqual(saved.categories,categories);
+  assert.throws(()=>validateProject({...project,categories:[...categories,extra]}));
+  assert.throws(()=>validateProject({...project,categories:[...categories,{...extra,id:'c_87654321'}]}));
+  assert.throws(()=>validateProject({...project,categories:[...categories,{...extra,id:'../outside',label:'其他'}]}));
+  assert.throws(()=>validateProject({...project,files:[{...project.files[0],relation:extra.id}]}));
+  assert.equal(catalog.sectors(categories).length,6);
+  assert.equal(catalog.sectors([...categories,{...extra,id:'c_87654321',label:'录屏'}]).at(-1).id,'more');
+});
+test('启用自动编号时，导出不能覆盖等待期间已出现的同名 ZIP', async()=>{
+  const {directory,project}=await fixture();
+  const dest=path.join(directory,'existing.zip');
+  await fs.writeFile(dest,'已有交付包');
+  await assert.rejects(exportBundle(project,dest,()=>{},{noOverwrite:true}),/同名文件/);
+  assert.equal(await fs.readFile(dest,'utf8'),'已有交付包');
+});
+test('旧版分类顺序与自定义名称保留，未知类型有独立归属',async()=>{
+  const c=require('../src/categories.js');
+  const rows=c.legacy({images:'图纸',data:'配套数据'},['images','versions','data','references']);
+  assert.deepEqual(rows.map(item=>item.label),['图纸','历史版本','数据资料','参考文献','其他附件']);
+  const {directory}=await fixture(),filename=path.join(directory,'附件.unusual');
+  await fs.writeFile(filename,'未知类型');
+  assert.equal((await inspectSmartPaths([filename],true)).accepted[0].relation,'other');
+});

@@ -39,10 +39,10 @@ async function run() {
     await page.locator('[data-category-label="data"]').fill('实验数据');
     await page.locator('[data-category-label="images"]').fill('展示图片');
     await page.locator('[data-category-label="images"]').press('Tab');
-    await page.waitForFunction(() => preferences.categoryLabels.data === '实验数据' && preferences.categoryLabels.images === '展示图片');
+    await page.waitForFunction(() => labels.data === '实验数据' && labels.images === '展示图片');
     await page.locator('[data-category-slot="images"]').selectOption('0');
-    await page.waitForFunction(() => preferences.categoryOrder[0] === 'images' && preferences.categoryOrder[1] === 'data');
-    assert.match(await page.locator('#wheel-preview svg').getAttribute('aria-label'), /圆盘分类预览/);
+    await page.waitForFunction(() => project.categories[0].id === 'images' && project.categories[1].id === 'data');
+    assert.match(await page.locator('#wheel-preview > svg').getAttribute('aria-label'), /圆盘分类预览/);
     await page.locator('.settings-nav a[href="#settings-shortcuts"]').click();
     await page.locator('[data-shortcut="save"]').click();
     await page.keyboard.press('Control+Shift+S');
@@ -60,7 +60,7 @@ async function run() {
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     assert.equal(await page.locator('#wheel g:has([data-relation="images"]) .sector-label').textContent(), '展示图片');
     assert.equal(await page.locator('#wheel g:has([data-relation="data"]) .sector-label').textContent(), '实验数据');
-    assert.deepEqual(await page.locator('#wheel .sector').evaluateAll(nodes => nodes.map(node => node.dataset.relation)), ['images', 'data', 'references', 'versions']);
+    assert.deepEqual(await page.locator('#wheel .sector').evaluateAll(nodes => nodes.map(node => node.dataset.relation)), ['images', 'data', 'references', 'versions','other']);
     assert.match(await page.locator('#relation-nav').innerText(), /实验数据/);
 
     await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }); }, mainFile);

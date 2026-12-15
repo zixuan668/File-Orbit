@@ -10,6 +10,8 @@ if (process.env.FILE_ORBIT_TEST_DATA) app.setPath('userData', process.env.FILE_O
 const shares = new ShareManager(path.join(app.getPath('userData'), 'shares'));
 // 引导内容的版本号。引导结构发生实质变化时递增，老用户升级后会重新看到新版引导。
 const GUIDE_VERSION = 9;
+const C=require('./categories.js');
+let activeCategories, activeTitle='';
 const DEFAULT_CATEGORY_LABELS = { data: '配套数据', images: '插图素材', references: '参考来源', versions: '历史版本' };
 const DEFAULT_CATEGORY_ORDER = ['data', 'images', 'references', 'versions'];
 const DEFAULT_SHORTCUTS = { capture: 'CommandOrControl+1', captureAlt: 'CommandOrControl+7', panel: 'CommandOrControl+Alt+O', save: 'CommandOrControl+S', undo: 'CommandOrControl+Z' };
@@ -43,7 +45,12 @@ function normalizeCategoryOrder(value) {
   return Array.isArray(value) && value.length === 4 && new Set(value).size === 4 && value.every(key => DEFAULT_CATEGORY_ORDER.includes(key)) ? [...value] : [...DEFAULT_CATEGORY_ORDER];
 }
 let win, busy = false, draftQueue = Promise.resolve(), settingsQueue = Promise.resolve(), closeReady = false;
-let preferences = { windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', floatingSize: 'medium', floatingOnTop: true, ballSnap: false, floatingAutoHide: false, ballDragExpand: true, ballOpacity: 1, startupMode: 'workspace', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, onboardingVersion: 0, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], shortcuts: { ...DEFAULT_SHORTCUTS }, recentProjects: [] };
+let preferences = { categories:C.defaults, personalCategories:[], closeAction:'ball', afterExport:'select', rememberExport:true, numberExports:true, exportDirectory:'', lastExportDirectory:'', windowMode: 'floating', descriptionMode: 'later', layout: 'orbit', accent: 'violet', themeMode: 'system', density: 'standard', reduceMotion: false, floatingSize: 'medium', floatingOnTop: true, ballSnap: false, floatingAutoHide: false, ballDragExpand: true, ballOpacity: 1, startupMode: 'workspace', showMetadata: true, defaultIncludeHistory: true, compressionMode: 'smart', onboardingSeen: false, onboardingVersion: 0, categoryLabels: { ...DEFAULT_CATEGORY_LABELS }, categoryOrder: [...DEFAULT_CATEGORY_ORDER], shortcuts: { ...DEFAULT_SHORTCUTS }, recentProjects: [] };
+const booleanPreferences = ['rememberExport','numberExports','floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen','ballSnap','floatingAutoHide','ballDragExpand','reduceMotion'];
+function ballAppearance() {
+  const { accent, themeMode, ballDragExpand, reduceMotion } = preferences;
+  return { accent, themeMode, ballDragExpand, reduceMotion, summary:activeTitle+' · '+Object.values(pickerCounts).reduce((a,b)=>a+b,0)+' 个文件' };
+}
 let workspaceBounds = null, floatingBounds = null;
 let ballWindow, tray, dragOrigin = null, exitRequested = false;
 let activeExportAbort = null, watchTimer = null, watchedFiles = [], watchChecking = false, lastWatchSignature = '', watchDebounce = null;
@@ -144,6 +151,12 @@ function scheduleWatchedCheck() {
   watchDebounce.unref?.();
 }
 function setWatchedProject(project) {
+  const nextCategories=project?.categories||preferences.categories;
+  const changedCategories=JSON.stringify(activeCategories)!==JSON.stringify(nextCategories);
+  activeCategories=nextCategories;
+  if(changedCategories&&pickerWindow?.isVisible()&&!assignRequest)safeSend(pickerWindow,'picker-context',pickerState());
+  activeTitle=project?.title||'未命名交付包';
+  safeSend(ballWindow,'accent-changed',ballAppearance());
   watchedFiles = (project?.files || []).map(f => ({ id: f.id, path: f.path, size: Number(f.size) || 0, modified: Number(f.modified) || 0 }));
   lastWatchSignature = '';
   const directories = new Set(watchedFiles.map(file => path.dirname(path.resolve(file.path))));
@@ -173,7 +186,7 @@ async function checkWatchedFiles({ force = false } = {}) {
     const missing = [], changed = [];
     await Promise.all(snapshot.map(async file => {
       const stat = await fs.stat(file.path).catch(() => null);
-      if (!stat || !stat.isFile()) { missing.push(file.id); return; }
+      if (!stat || !stat.isFile() || !await fs.access(file.path, fsSync.constants.R_OK).then(()=>true,()=>false)) { missing.push(file.id); return; }
       if (stat.size !== file.size || Math.abs(stat.mtimeMs - file.modified) > 1) {
         changed.push({ id: file.id, size: stat.size, modified: stat.mtimeMs });
       }
@@ -208,12 +221,57 @@ function showBall() {
     ballWindow.setAlwaysOnTop(true, 'screen-saver');
   }
 }
+// Keep the transparent window alive until the renderer has finished folding.
+// A stale completion must never hide a reopened panel or the workspace.
+let panelSequence = 0, closingPanel = null;
+function cancelPanelClose() {
+  clearTimeout(closingPanel?.timer);
+  closingPanel = null;
+}
+function updatePanelSide(open) {
+  const ball = ballWindow.getBounds(), panel = win.getBounds();
+  const x = ball.x + ball.width / 2 - panel.x;
+  const y = ball.y + ball.height / 2 - panel.y;
+  safeSend(ballWindow, 'panel-side', open ? (x < panel.width / 2 ? 'right' : 'left') : '');
+  return { x, y };
+}
+function sendPanelMotion(open, drag = false) {
+  const { x, y } = updatePanelSide(open);
+  return safeSend(win, 'panel-motion', { open, drag, x, y, id: panelSequence });
+}
+function finishPanelClose(id) {
+  if (!closingPanel || closingPanel.id !== id) return;
+  if (closingPanel.mode===preferences.windowMode) hideToBall();
+  else cancelPanelClose();
+}
+ipcMain.on('panel-folded', (event, id) => {
+  if (win && !win.isDestroyed() && event.sender === win.webContents) finishPanelClose(id);
+});
 function background() {
+  clearTimeout(collectionReturnTimer); floatingCollectionReturn = null;
+  if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized() ||
+      preferences.reduceMotion || !ballWindow || ballWindow.isDestroyed()) {
+    hideToBall();
+    return;
+  }
+  if (closingPanel) return;
+  const id = ++panelSequence;
+  // Fallback for a stalled or reloading renderer.
+  if(preferences.windowMode==='workspace') showBall();
+  closingPanel = { id, mode:preferences.windowMode, timer: setTimeout(() => finishPanelClose(id), 600) };
+  if (!sendPanelMotion(false)) finishPanelClose(id);
+}
+function hideToBall() {
+  cancelPanelClose();
   clearTimeout(collectionReturnTimer);floatingCollectionReturn=null;
   if (win && !win.isDestroyed()) {
-    if (preferences.windowMode === 'workspace') workspaceBounds = win.getNormalBounds();
+    if (preferences.windowMode === 'workspace'){
+      workspaceBounds = expandedWorkspaceRestore || win.getNormalBounds();
+      safeSend(ballWindow,'workspace-folded',true);
+    }
     win.hide(); win.setSkipTaskbar(true);
   }
+  safeSend(ballWindow, 'panel-side', '');
   showBall();
 }
 function positionDropPanel() {
@@ -225,15 +283,21 @@ function positionDropPanel() {
   floatingBounds = { x: Math.max(area.x, Math.min(x, area.x + area.width - width)), y: Math.max(area.y, Math.min(ball.y - 70, area.y + area.height - height)), width, height };
 }
 async function activateBall() {
+  if (closingPanel && preferences.windowMode==='floating') {
+    cancelPanelClose();
+    sendPanelMotion(true);
+    win.focus();
+    return;
+  }
   if (win.isVisible() && preferences.windowMode === 'floating') { background(); return; }
   if (busy) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   await setWindowMode('floating');
 }
 let floatingCollectionReturn = null, collectionReturnTimer = null;
 async function expandForCollection() {
-  if (!preferences.ballDragExpand || busy || assignRequest || (win.isVisible() && preferences.windowMode === 'floating')) return;
-  floatingCollectionReturn = {mode:preferences.windowMode, visible:win.isVisible()};
-  await setWindowMode('floating');
+  if (!preferences.ballDragExpand || busy || assignRequest || (!closingPanel && win.isVisible() && preferences.windowMode === 'floating')) return;
+  floatingCollectionReturn = {mode:preferences.windowMode, visible:win.isVisible() && !closingPanel};
+  await setWindowMode('floating', true);
 }
 handle('floating-activity', () => { clearTimeout(collectionReturnTimer); return true; });
 handle('floating-collected', count => {
@@ -282,17 +346,21 @@ function showPanelFromShortcut() {
   if (now - lastPanelShortcut < 400) return;
   lastPanelShortcut = now;
   if (!win || win.isDestroyed()) return;
-  if (win.isVisible()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
+  if (!closingPanel && win.isVisible()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   activateBall().catch(error => logEvent(`shortcut activate failed: ${error.message}`));
 }
 const PICKER_SIZE = 420;
 let pickerWindow, pickerPaths = [], pickerShownAt = 0, pickerDialogOpen = false, pickerCounts = { main: 0, data: 0, images: 0, references: 0, versions: 0 }, assignRequest = null;
 function countFiles(project) {
-  const counts = { main: 0, data: 0, images: 0, references: 0, versions: 0 };
+  const counts = {main:0,...Object.fromEntries((project.categories||preferences.categories).map(c=>[c.id,0]))};
   for (const file of project?.files || []) if (Object.hasOwn(counts, file.relation)) counts[file.relation] += 1;
   return counts;
 }
-function pickerState() { return { paths: pickerPaths.slice(), counts: { ...pickerCounts }, accent: preferences.accent, themeMode: preferences.themeMode, categoryLabels: { ...preferences.categoryLabels }, categoryOrder: [...preferences.categoryOrder] }; }
+function pickerState() {
+  const rows=activeCategories||preferences.categories;
+  return {paths:pickerPaths.slice(),counts:{...pickerCounts},accent:preferences.accent,themeMode:preferences.themeMode,categories:rows,categoryLabels:C.labels(rows),categoryOrder:rows.map(c=>c.id)};
+}
+const relationLabelFor=id=>id==='main'?'主文件':(activeCategories||preferences.categories).find(c=>c.id===id)?.label;
 function hidePicker() {
   pickerPaths = [];
   if (pickerWindow && !pickerWindow.isDestroyed()) pickerWindow.hide();
@@ -353,6 +421,7 @@ async function raiseExistingWindow() {
   logEvent('second instance: raising the existing window');
   showBall();
   if (!win || win.isDestroyed()) return;
+  if (closingPanel) return activateBall();
   if (win.isVisible()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   try { await setWindowMode('floating'); }
   catch (error) { logEvent(`raise window failed: ${error.message}`); win.show(); win.focus(); }
@@ -386,7 +455,7 @@ function requestExit() {
 }
 function contextMenu() {
   return Menu.buildFromTemplate([
-    { label: '展开拖放圆盘', click: () => { if (!win.isVisible() || preferences.windowMode !== 'floating') activateBall().catch(() => {}); else win.focus(); } },
+    { label: '展开拖放圆盘', click: () => { if (closingPanel || !win.isVisible() || preferences.windowMode !== 'floating') activateBall().catch(() => {}); else win.focus(); } },
     { label: '放入选中文件 (Ctrl+1)', click: () => { openPickerFromSelection().catch(() => {}); } },
     { label: '打开详细工作区', click: () => {
       if (busy && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
@@ -462,7 +531,11 @@ async function endBallDrag() {
   }
   const { x, y } = ballWindow.getBounds(); preferences.ballPosition = { x, y };
   applyDiscShape(ballWindow, BALL_SIZE);
-  if (win.isVisible() && preferences.windowMode === 'floating') { positionDropPanel(); win.setBounds(floatingBounds); }
+  if (win.isVisible() && preferences.windowMode === 'floating' && !closingPanel) {
+    positionDropPanel();
+    win.setBounds(floatingBounds);
+    updatePanelSide(true);
+  }
   await savePreferences();
 }
 ipcMain.on('ball-drag-start', (event, point) => {
@@ -502,9 +575,10 @@ ipcMain.on('floating-drag-end', event => {
 ipcMain.handle('ball-action', async (event, action, point) => {
   if (!ballWindow || event.sender !== ballWindow.webContents) return { ok: false, error: '无效的悬浮球请求。' };
   try {
-    if (action === 'ready') return { ok: true, value: { accent: preferences.accent, themeMode: preferences.themeMode, ballDragExpand: preferences.ballDragExpand } };
+    if (action === 'ready') return { ok: true, value: ballAppearance() };
     if (action === 'drag-hover') { await expandForCollection(); return {ok:true}; }
     if (action === 'drop') { await openPicker(point); return {ok:true}; }
+    if(action==='workspace'){safeSend(win,'open-workspace');return {ok:true};}
     if (action === 'activate') { await activateBall(); return { ok: true }; }
     if (action === 'menu') { contextMenu().popup({ window: ballWindow }); return { ok: true }; }
     if (action === 'drag-end') { await endBallDrag(); return { ok: true }; }
@@ -521,16 +595,16 @@ ipcMain.handle('picker-action', async (event, action, payload) => {
     if (action === 'cancel') { hidePicker(); return { ok: true }; }
     if (action === 'pick') {
       const relation = payload?.relation;
-      if (!Object.hasOwn(RELATIONS, relation)) throw new Error('请选择放入的位置。');
+      if (relation!=='main' && !C.validId(relation)) throw new Error('请选择放入的位置。');
       pickerDialogOpen = true;
       try {
-        const result = await dialog.showOpenDialog(pickerWindow, { title: relation === 'main' ? '选择主文件' : `添加${preferences.categoryLabels[relation] || RELATIONS[relation].label}`, properties: relation === 'main' ? ['openFile'] : ['openFile', 'multiSelections'] });
+        const result = await dialog.showOpenDialog(pickerWindow, { title: relation === 'main' ? '选择主文件' : `添加${relationLabelFor(relation)||'附件'}`, properties: relation === 'main' ? ['openFile'] : ['openFile', 'multiSelections'] });
         return { ok: true, value: result.canceled ? [] : result.filePaths };
       } finally { pickerDialogOpen = false; }
     }
     if (action !== 'assign') throw new Error('不支持的操作。');
     const relation = payload?.relation;
-    if (!Object.hasOwn(RELATIONS, relation)) throw new Error('请选择放入的位置。');
+    if (relation!=='main' && !C.validId(relation)) throw new Error('请选择放入的位置。');
     const paths = (Array.isArray(payload?.paths) && payload.paths.length ? payload.paths : pickerPaths)
       .filter(item => typeof item === 'string' && path.isAbsolute(item)).slice(0, 2000);
     if (!paths.length) throw new Error('没有可放入的文件。');
@@ -548,10 +622,13 @@ ipcMain.handle('assign-done', (event, payload) => {
   if (payload.ok) request.resolve(payload.value); else request.reject(new Error(payload.error || '放入失败，请重试。'));
   return { ok: true };
 });
-async function setWindowMode(mode) {
+async function setWindowMode(mode, dragOpen = false) {
   if(mode==='workspace'){floatingCollectionReturn=null;clearTimeout(collectionReturnTimer);}
   if (!['floating', 'workspace'].includes(mode)) throw new Error('无效的窗口模式。');
   if (busy) throw new Error('请等待当前导出完成后再切换窗口。');
+  const wasPanel=preferences.windowMode==='floating';
+  const revealPanel = mode === 'floating' && (closingPanel || !win.isVisible() || preferences.windowMode !== mode);
+  cancelPanelClose();
   if (mode !== preferences.windowMode) {
     if (preferences.windowMode === 'floating') floatingBounds = win.getNormalBounds();
     else { workspaceBounds = expandedWorkspaceRestore || win.getNormalBounds(); expandedWorkspaceRestore = null; }
@@ -569,8 +646,11 @@ async function setWindowMode(mode) {
   win.setSkipTaskbar(floating);
   if (floating) showBall(); else ballWindow?.hide();
   if (win.isMinimized()) win.restore();
-  win.show(); win.setAlwaysOnTop(floating && preferences.floatingOnTop !== false, 'screen-saver'); win.focus();
   safeSend(win, 'preferences-changed', { ...preferences });
+  if (revealPanel) sendPanelMotion(true, dragOpen);
+  if(!floating && (!win.isVisible()||wasPanel) && !preferences.reduceMotion)sendPanelMotion(true);
+  if (!floating) safeSend(ballWindow, 'panel-side', '');
+  win.show(); win.setAlwaysOnTop(floating && preferences.floatingOnTop !== false, 'screen-saver'); win.focus();
   safeSend(win, 'maximized-changed', !!expandedWorkspaceRestore && !floating);
   await savePreferences();
   return { ...preferences };
@@ -596,9 +676,8 @@ async function createWindow() {
   win.on('close', event => {
     if (closeReady) return;
     event.preventDefault();
-    background();
+    if(preferences.windowMode==='floating')hideToBall();else closeWorkspace();
   });
-  win.on('minimize', background);
   win.on('move', () => {
     if (!expandedWorkspaceRestore || preferences.windowMode !== 'workspace') return;
     const b = win.getBounds(), area = screen.getDisplayMatching(b).workArea;
@@ -617,6 +696,15 @@ async function createWindow() {
   watchTimer = setInterval(() => { checkWatchedFiles().catch(() => {}); }, 2500);
   watchTimer.unref?.();
 }
+function closeWorkspace(){
+  if(preferences.windowMode==='workspace'){
+    if(preferences.closeAction==='quit')return requestExit();
+    if(preferences.closeAction==='minimize')return win.minimize();
+  }
+  background();
+}
+handle('close-window',closeWorkspace);
+handle('window-minimize',()=>{if(preferences.windowMode==='workspace'){win.setSkipTaskbar(false);win.minimize();}});
 handle('background', background);
 handle('request-exit', requestExit);
 handle('bootstrap', async () => {
@@ -629,15 +717,19 @@ handle('bootstrap', async () => {
 });
 handle('open-picker', paths => openPicker(paths));
 handle('set-window-mode', setWindowMode);
-const preferenceOptions = {layout:['orbit','list'],descriptionMode:['later','each'],accent:['violet','blue','green','graphite','rose','amber','teal','indigo'],themeMode:['system','light','dark'],density:['standard','compact'],floatingSize:['small','medium','large'],startupMode:['ball','floating','workspace'],compressionMode:['smart','max','store']};
+const preferenceOptions = {closeAction:['ball','minimize','quit'],afterExport:['select','folder','none'],layout:['orbit','list'],descriptionMode:['later','each'],accent:['violet','blue','green','graphite','rose','amber','teal','indigo'],themeMode:['system','light','dark'],density:['standard','compact'],floatingSize:['small','medium','large'],startupMode:['ball','floating','workspace'],compressionMode:['smart','max','store']};
 handle('set-preferences', async changes => {
   if (!changes || typeof changes !== 'object') throw new Error('设置无效');
   const updated = {...preferences, categoryLabels: {...preferences.categoryLabels}, categoryOrder: [...preferences.categoryOrder], shortcuts: {...preferences.shortcuts}};
   for (const [key,value] of Object.entries(changes)) {
     if (preferenceOptions[key]?.includes(value)) updated[key]=value;
     else if(key==='onboardingVersion' && Number.isFinite(value) && value>=0) updated[key]=value;
-    else if (['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen','ballSnap','floatingAutoHide','ballDragExpand'].includes(key) && typeof value==='boolean') updated[key]=value;
+    else if (booleanPreferences.includes(key) && typeof value==='boolean') updated[key]=value;
     else if(key==='ballOpacity' && Number.isFinite(value) && value>=.6 && value<=1) updated[key]=value;
+    else if(key==='categories'||key==='personalCategories') {
+      updated[key]=C.parse(value);
+      if(key==='categories'){ updated.categoryLabels=C.labels(updated.categories); updated.categoryOrder=updated.categories.map(c=>c.id); }
+    }
     else if(key==='categoryLabels') {
       if(!value || typeof value!=='object' || Array.isArray(value)) throw new Error('分类名称无效');
       for(const [category,label] of Object.entries(value)) {
@@ -670,7 +762,7 @@ handle('set-preferences', async changes => {
   Object.assign(preferences,updated);
   await savePreferences();
   ballWindow?.setOpacity(preferences.ballOpacity);
-  safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode, ballDragExpand: preferences.ballDragExpand });
+  safeSend(ballWindow, 'accent-changed', ballAppearance());
   if (pickerWindow && !pickerWindow.isDestroyed()) safeSend(pickerWindow, 'picker-context', pickerState());
   if(preferences.windowMode==='floating') { positionDropPanel(); win.setBounds(floatingBounds); win.setAlwaysOnTop(preferences.floatingOnTop!==false,'screen-saver'); }
   safeSend(win,'preferences-changed',{...preferences});
@@ -718,14 +810,14 @@ handle('set-description-mode', async mode => {
   return { ...preferences };
 });
 handle('pick-files', async relation => {
-  if (!Object.hasOwn(RELATIONS, relation)) throw new Error('请选择有效的文件关系。');
-  const relationLabel = relation === 'main' ? RELATIONS.main.label : (preferences.categoryLabels[relation] || RELATIONS[relation].label);
+  if (relation!=='main' && !C.validId(relation)) throw new Error('请选择有效的文件关系。');
+  const relationLabel = relation === 'main' ? RELATIONS.main.label : (relationLabelFor(relation)||'附件');
   const result = await dialog.showOpenDialog(win, { title: relation === 'main' ? '选择主文件' : `添加${relationLabel}`, properties: relation === 'main' ? ['openFile'] : ['openFile', 'multiSelections'] });
   return result.canceled ? null : inspectPaths(result.filePaths, relation);
 });
 handle('pick-folder', async relation => {
-  if (!Object.hasOwn(RELATIONS, relation) || relation === 'main') throw new Error('请选择有效的关联关系。');
-  const result = await dialog.showOpenDialog(win, { title: `添加文件夹到${preferences.categoryLabels[relation] || RELATIONS[relation].label}`, properties: ['openDirectory'] });
+  if (relation!=='main' && !C.validId(relation) || relation === 'main') throw new Error('请选择有效的关联关系。');
+  const result = await dialog.showOpenDialog(win, { title: `添加文件夹到${relationLabelFor(relation)||'附件'}`, properties: ['openDirectory'] });
   return result.canceled ? null : inspectPaths(result.filePaths, relation);
 });
 handle('relink-file', async () => {
@@ -753,9 +845,13 @@ handle('open-file', async filePath => {
   if (error) throw new Error('无法打开原文件，请检查系统默认打开方式。');
 });
 handle('file-preview', require('./file-preview.cjs').previewFile);
-handle('copy-text', text => {
-  clipboard.writeText(String(text ?? ''));
-  return true;
+handle('copy-text', async text => {
+  const value=String(text??'');
+  try {
+    await clipboard.writeText(value);
+    const readback=await clipboard.readText();
+    return readback.replaceAll('\r\n','\n')===value.replaceAll('\r\n','\n');
+  }catch{return false;}
 });
 handle('save-draft', raw => {
   const project = validateProject(raw);
@@ -851,8 +947,49 @@ handle('preflight', preflight);
 handle('preview', raw => {
   const source = validateProject(raw);
   const project = deliveryProject(source);
-  return makeReadme({ ...project, isPreview: true, accent: preferences.accent, categoryLabels: preferences.categoryLabels, omittedHistory: source.files.length - project.files.length, createdAt: new Date().toISOString(), files: assignArchivePaths(project.files) });
+  return makeReadme({ ...project, isPreview: true, accent: preferences.accent, categoryLabels: preferences.categoryLabels, omittedHistory: source.files.length - project.files.length, createdAt: new Date().toISOString(), files: assignArchivePaths(project.files,project.categories) });
 });
+handle('export-directory',async reset=>{
+  let directory='';
+  if(!reset){
+    const choice=await dialog.showOpenDialog(win,{title:'选择默认导出目录',properties:['openDirectory','createDirectory']});
+    if(choice.canceled)return preferences;
+    directory=choice.filePaths[0];
+  }
+  preferences.exportDirectory=directory;preferences.lastExportDirectory='';
+  await savePreferences();return preferences;
+});
+handle('open-export',async filename=>{
+  if(!exportedPaths.has(filename)||path.extname(filename).toLowerCase()!=='.zip')throw Error('请先导出 ZIP 文件包');
+  const error=await shell.openPath(filename);
+  if(error)throw Error(error);
+});
+handle('compare-files',async files=>{
+  if(!Array.isArray(files)||files.length>4000)throw Error('文件数量超出限制');
+  const hashes=[];
+  for(const file of files){
+    try{
+      if(typeof file!=='string'||!path.isAbsolute(file)||!(await fs.stat(file)).isFile()) throw Error();
+      const hash=require('node:crypto').createHash('sha256');
+      for await(const chunk of fsSync.createReadStream(file))hash.update(chunk);
+      hashes.push(hash.digest('hex'));
+    }catch{hashes.push(null);}
+  }
+  return hashes;
+});
+async function exportRoot(){
+  for(const folder of [preferences.rememberExport&&preferences.lastExportDirectory,preferences.exportDirectory]){
+    if(folder&&(await fs.stat(folder).catch(()=>null))?.isDirectory())return folder;
+  }
+  return app.getPath('documents');
+}
+function numberedPath(file) {
+  if(!preferences.numberExports)return file;
+  const {dir,name,ext}=path.parse(file);
+  let candidate=file,number=1;
+  while(fsSync.existsSync(candidate))candidate=path.join(dir,`${name} (${++number})${ext}`);
+  return candidate;
+}
 handle('export', async raw => {
   if (busy) throw new Error('正在打包，请等待当前导出完成。');
   busy = true;
@@ -868,11 +1005,18 @@ handle('export', async raw => {
       if (result.response !== 0) return null;
       if (activeExportAbort.signal.aborted) return { canceled: true };
     }
-    const result = await dialog.showSaveDialog(win, { title: '导出带说明的文件包', defaultPath: `${cleanName(project.title)}.zip`, filters: [{ name: 'ZIP 文件包', extensions: ['zip'] }] });
+    const result = await dialog.showSaveDialog(win, { title: '导出带说明的文件包', defaultPath: numberedPath(path.join(await exportRoot(), cleanName(project.title)+'.zip')), filters: [{ name: 'ZIP 文件包', extensions: ['zip'] }] });
     if (result.canceled) return null;
     try {
-      const exported = await exportBundle({ ...project, accent: preferences.accent, categoryLabels: preferences.categoryLabels, compression: preferences.compressionMode }, result.filePath, progress => safeSend(win, 'export-progress', progress), { signal: activeExportAbort.signal, compression: preferences.compressionMode });
+      const filename=numberedPath(/\.zip$/i.test(result.filePath)?result.filePath:result.filePath+'.zip');
+      const exported = await exportBundle({ ...project, accent: preferences.accent, categoryLabels: preferences.categoryLabels, compression: preferences.compressionMode }, filename, progress => safeSend(win, 'export-progress', progress), { signal: activeExportAbort.signal, compression: preferences.compressionMode, noOverwrite: preferences.numberExports||!/\.zip$/i.test(result.filePath) });
       exportedPaths.add(exported.path);
+      if(preferences.rememberExport){
+        preferences.lastExportDirectory=path.dirname(exported.path);
+        await savePreferences().catch(e=>logEvent(e.message));
+      }
+      if(preferences.afterExport==='select'){try{shell.showItemInFolder(exported.path);}catch(e){logEvent(e.message);}}
+      if(preferences.afterExport==='folder')shell.openPath(path.dirname(exported.path)).catch(e=>logEvent(e.message));
       return exported;
     } catch (error) {
       if (error?.code === 'EXPORT_CANCELED') return { canceled: true };
@@ -930,11 +1074,16 @@ if (!hasInstanceLock) {
     try {
       const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
       for(const [key,options] of Object.entries(preferenceOptions)) if(options.includes(saved[key]))preferences[key]=saved[key];
-      for(const key of ['floatingOnTop','showMetadata','defaultIncludeHistory','onboardingSeen','ballSnap','floatingAutoHide','ballDragExpand'])if(typeof saved[key]==='boolean')preferences[key]=saved[key];
+      for(const key of booleanPreferences)if(typeof saved[key]==='boolean')preferences[key]=saved[key];
       if(Number.isFinite(saved.onboardingVersion))preferences.onboardingVersion=saved.onboardingVersion;
       if(Number.isFinite(saved.ballOpacity)&&saved.ballOpacity>=.6&&saved.ballOpacity<=1)preferences.ballOpacity=saved.ballOpacity;
       preferences.categoryLabels=normalizeCategoryLabels(saved.categoryLabels);
       preferences.categoryOrder=normalizeCategoryOrder(saved.categoryOrder);
+      preferences.categories=C.legacy(saved.categoryLabels,saved.categoryOrder);
+      for(const key of ['categories','personalCategories']) {
+        try {if(saved[key]?.length)preferences[key]=C.parse(saved[key]);} catch {}
+      }
+      for(const key of ['lastExportDirectory','exportDirectory'])if(typeof saved[key]==='string'&&path.isAbsolute(saved[key]))preferences[key]=saved[key];
       if (saved.shortcuts && typeof saved.shortcuts === 'object') preferences.shortcuts = normalizeShortcuts(saved.shortcuts);
       if (['later', 'each'].includes(saved.descriptionMode)) preferences.descriptionMode = saved.descriptionMode;
       if (Number.isFinite(saved.ballPosition?.x) && Number.isFinite(saved.ballPosition?.y)) preferences.ballPosition = saved.ballPosition;
@@ -954,7 +1103,7 @@ if (!hasInstanceLock) {
       if (startupMode !== 'ball') await setWindowMode(startupMode);
       if (firstRun && startupMode === 'workspace' && !process.env.FILE_ORBIT_TEST_STARTUP) maximizeWorkspace();
       ballWindow.setOpacity(preferences.ballOpacity);
-      safeSend(ballWindow, 'accent-changed', { accent: preferences.accent, themeMode: preferences.themeMode, ballDragExpand: preferences.ballDragExpand });
+      safeSend(ballWindow, 'accent-changed', ballAppearance());
     } catch (error) {
       logEvent(`startup failed: ${error.message}`);
       // Never leave a headless zombie that blocks every later launch.

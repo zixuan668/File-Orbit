@@ -41,6 +41,7 @@ const icons = {
   upload: '<path d="M5 16v5h14v-5M12 3v13m-5-8 5-5 5 5"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.main}</svg>`;
+let pickerRows=OrbitCategories.defaults;
 let sectors = [{ key: 'data', angle: -90 }, { key: 'images', angle: 0 }, { key: 'references', angle: 90 }, { key: 'versions', angle: 180 }];
 const counts = { main: 0, data: 0, images: 0, references: 0, versions: 0 };
 let paths = [], busy = false, locked = false, hasContext = false, closeTimer, flashTimer;
@@ -59,10 +60,8 @@ function shortReason(reason) {
   return '无法放入这份材料';
 }
 function renderWheel() {
-  $('#wheel').innerHTML = sectors.map(({ key, angle }) => {
-    const [x, y] = point(155, angle), count = counts[key] || 0;
-    return `<g><path class="sector ${key}" d="${sectorPath(angle - 44, angle + 44)}" data-relation="${key}" role="button" tabindex="0" aria-label="放入${labels[key]}，已有${count}个文件"/><g transform="translate(${x - 12},${y - 30})" class="sector-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg></g><text class="sector-label" x="${x}" y="${y + 18}">${labels[key]}</text>${count ? `<text class="sector-sub" x="${x}" y="${y + 41}">${count} 个</text>` : ''}</g>`;
-  }).join('');
+  counts.more=pickerRows.slice(5).reduce((n,c)=>n+(counts[c.id]||0),0);
+  $('#wheel').innerHTML=wheelMarkup(sectors,counts);
   renderCenter();
 }
 function renderCenter() {
@@ -90,6 +89,15 @@ function setBusy(value) {
   renderCenter();
 }
 async function assign(relation) {
+  if(relation==='more'){
+    document.querySelector('.more-picker')?.remove();
+    const menu=document.createElement('dialog');menu.className='more-picker';
+    for(const c of pickerRows.slice(5)){
+      const b=document.createElement('button');b.textContent=c.label;
+      b.onclick=()=>{menu.close();assign(c.id);};menu.append(b);
+    }
+    document.body.append(menu);menu.onclose=()=>menu.remove();menu.showModal();return;
+  }
   if (busy || locked) return;
   if (!paths.length) {
     setBusy(true);
@@ -172,6 +180,7 @@ $('#wheel').onkeydown = event => {
 };
 $('#main-drop').onclick = () => assign('main');
 document.addEventListener('keydown', event => {
+  if(document.querySelector('.more-picker[open]'))return;
   if (event.key === 'Escape') { event.preventDefault(); window.filePicker.invoke('cancel'); }
 });
 document.addEventListener('contextmenu', event => {
@@ -181,10 +190,8 @@ document.addEventListener('contextmenu', event => {
 function applyContext(context) {
   applyAppearance(context?.accent, context?.themeMode);
   if (context?.categoryLabels) Object.assign(labels, context.categoryLabels);
-  if (Array.isArray(context?.categoryOrder) && context.categoryOrder.length === 4) {
-    const angles = [-90, 0, 90, 180];
-    sectors = context.categoryOrder.map((key,index)=>({key,angle:angles[index]}));
-  }
+  pickerRows=context?.categories||OrbitCategories.defaults;
+  sectors=OrbitCategories.sectors(pickerRows);
 }
 window.filePicker.onContext(context => {
   hasContext = true;

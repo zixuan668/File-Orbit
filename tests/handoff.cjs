@@ -87,12 +87,20 @@ async function run() {
     assert.equal(await frame.locator('article').count(),2);
     assert.equal(await frame.locator('#versions').count(),0);
     assert.match(await frame.locator('body').innerText(),/设计小组/);
+    const sizeButton = page.locator('#preview-size');
+    const preview = page.locator('#recipient-preview');
+    const normal = await preview.boundingBox();
+    await sizeButton.click();
+    assert.ok((await preview.boundingBox()).width > normal.width);
+    await sizeButton.click();
+    assert.equal((await preview.boundingBox()).width, normal.width);
     await frame.locator('nav.jump a[href="#data"]').click();
     assert.equal(await page.locator('#modal-body iframe').evaluate(f => f.contentWindow.location.href), 'about:srcdoc');
     assert.equal(await frame.locator('article').count(), 2);
     await page.locator('#modal-close').click();
     await fs.rename(files[2],files[2]+'.moved');
     await page.locator('#check-handoff').click();
+    assert.equal(await sizeButton.isVisible(), false);
     assert.match(await page.locator('.check-summary').innerText(),/可以交付/);
     assert.equal(await page.locator('[data-fix]').count(),0);
     await page.locator('#check-close').click();
@@ -125,8 +133,7 @@ async function run() {
     await page.locator('#file-status [data-status="final"]').click();
     // Verify copy handoff summary
     await page.locator('#copy-summary').click();
-    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('已复制交接摘要'));
-    const copiedText = await app.evaluate(({ clipboard }) => clipboard.readText());
+    const copiedText=await require('./helpers.cjs').copiedValue(app,page,'已复制交接摘要');
     assert.match(copiedText, /课程材料交付/);
     assert.match(copiedText, /主文件：报告\.txt/);
     await page.locator('#compact').click();await (await getBall(app)).locator('#ball').click();

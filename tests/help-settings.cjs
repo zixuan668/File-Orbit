@@ -9,7 +9,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
   let p=await getMain(app);await p.emulateMedia({reducedMotion:'reduce'});p.setDefaultTimeout(10000);p.on('pageerror',e=>errors.push(e.message));
   await p.locator('#help').click();await p.locator('#help-page').waitFor();
   assert.equal(await p.locator('#action-tour').isVisible(),false);
-  assert.equal(await p.locator('.help-question').count(),16);
+  assert.equal(await p.locator('.help-question').count(),19);
   await p.screenshot({path:path.join(dir,'help.png')});
   await p.locator('#help-search').fill('云端');assert.equal(await p.locator('.help-question').count(),1);
   assert.match(await p.locator('#help-results').innerText(),/局域网/);
@@ -32,7 +32,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
   await p.locator('[data-preference=floatingSize]').selectOption('small');await p.waitForFunction(()=>preferences.floatingSize==='small');
   await p.locator('[data-preference=ballOpacity]').fill('80');await p.locator('[data-preference=ballOpacity]').dispatchEvent('change');await p.waitForFunction(()=>preferences.ballOpacity===.8);
   await p.screenshot({path:path.join(dir,'floating-settings.png')});
-  await p.locator('.settings-nav a[href="#settings-categories"]').click();await p.locator('[data-category-label=data]').fill('实验数据');await p.locator('[data-category-label=data]').press('Tab');await p.waitForFunction(()=>preferences.categoryLabels.data==='实验数据');
+  await p.locator('.settings-nav a[href="#settings-categories"]').click();await p.locator('[data-category-label=data]').fill('实验数据');await p.locator('[data-category-label=data]').press('Tab');await p.waitForFunction(()=>labels.data==='实验数据');
   await p.screenshot({path:path.join(dir,'categories.png')});
   await p.locator('.settings-nav a[href="#settings-storage"]').click();await p.locator('#settings-help').click();
   assert.match(await p.locator('#help-results').innerText(),/保存项目/);await p.locator('#help-back').click();assert.equal(await p.locator('#settings-storage').isVisible(),true);
@@ -47,7 +47,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
   const closed=app.waitForEvent('close');await p.evaluate(()=>window.orbit.invoke('request-exit'));await closed;
   app=await electron.launch({args:[root],env});p=await getMain(app);
   assert.equal(await p.evaluate(()=>preferences.accent),'indigo');assert.equal(await p.evaluate(()=>preferences.ballOpacity),.8);
-  assert.equal(await p.evaluate(()=>preferences.categoryLabels.data),'实验数据');assert.deepEqual(errors,[]);
+  assert.equal(await p.evaluate(()=>labels.data),'实验数据');assert.deepEqual(errors,[]);
   console.log(JSON.stringify({result:'PASS',checks:['help search and guide entry','six settings pages','eight colors across windows','category persistence','floating preview','dark and narrow layout','restart'],screenshots:dir}));
  }finally{await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await app.close().catch(()=>{});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

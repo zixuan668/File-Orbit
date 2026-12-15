@@ -27,7 +27,7 @@ try{
  await p.screenshot({path:path.join(dir,'pdf-preview.png')});
  const cdp=await p.context().newCDPSession(p);const b=await p.locator('#wheel [data-relation=data]').boundingBox();const payload={items:[],files:[data],dragOperationsMask:1};
  for(const type of ['dragEnter','dragOver'])await cdp.send('Input.dispatchDragEvent',{type,x:b.x+b.width/2,y:b.y+b.height/3,data:payload});
- await p.locator('#drop-intent').waitFor();assert.match(await p.locator('#drop-intent').innerText(),/配套数据/);
+ await p.locator('#drop-intent').waitFor();assert.match(await p.locator('#drop-intent').innerText(),/数据资料/);
  await p.screenshot({path:path.join(dir,'drag-intent.png')});
  await cdp.send('Input.dispatchDragEvent',{type:'drop',x:b.x+b.width/2,y:b.y+b.height/3,data:payload});
  await p.waitForFunction(()=>document.querySelector('#toast').textContent.includes('数据.csv'));assert.equal(await p.evaluate(()=>project.files.length),4);

@@ -1,0 +1,104 @@
+const {_electron:electron}=require('playwright');
+const {getMain,getBall}=require('./helpers.cjs');
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs/promises');
+const {importBundleZip,validateProject}=require('../src/core.cjs');
+(async()=>{
+ const root=path.resolve(__dirname,'..'),dir=await fs.mkdtemp(path.join(root,'work/upgrade-'));
+ const env={...process.env,FILE_ORBIT_TEST_DATA:path.join(dir,'data')};delete env.ELECTRON_RUN_AS_NODE;
+ const files=['调研报告.txt','统计表.csv','副本.csv','资料/统计表.csv','温度.csv','评分.csv'];
+ await fs.mkdir(path.join(dir,'资料'));
+ const paths=files.map(name=>path.join(dir,name));
+ await Promise.all(paths.map((name,i)=>fs.writeFile(name,['最终提交版','a,b','a,b','另外的统计表','x,y','z,w'][i])));
+ const app=await electron.launch({args:[root],env});
+ try{
+ const p=await getMain(app);p.setDefaultTimeout(5500);
+ const click=sel=>p.locator(sel).click();
+ const add=async(i,rel)=>p.evaluate(async([file,rel])=>addInspected(await call('inspect-files',[file],rel),rel),[paths[i],rel]);
+ const settings=async()=>{await click('#settings');await click('[href="#settings-categories"]');};
+ const shot=async name=>p.screenshot({path:path.join(dir,name+'.png')});
+ const resize=async width=>{await p.evaluate(w=>call('window-resize',{x:0,y:0,width:w,height:810}),width);await p.waitForTimeout(300);};
+ await resize(1270);
+ await add(0,'main');await add(1,'data');
+ await click('.file-row:last-child .file-note');
+ await p.locator('#inline-note').fill('第三章样本分布');await p.locator('#inline-note').press('Enter');
+ assert.equal(await p.evaluate(()=>project.files[1].note),'第三章样本分布');
+ await click('.file-row:last-child .file-note');await p.locator('#inline-note').fill('不保存');await p.locator('#inline-note').press('Escape');
+ assert.equal(await p.evaluate(()=>project.files[1].note),'第三章样本分布');
+ await add(1,'images');await click('#locate-existing');
+ assert.equal(await p.evaluate(()=>project.files.length),2);
+ await add(2,'references');assert.match(await p.locator('#toast').textContent(),/内容相同/);
+ const task=add(3,'data');await p.locator('#conflict-0').selectOption('history');await click('#resolve-files');await task;
+ assert.equal(await p.evaluate(()=>project.files.at(-1).relation),'versions');
+ await settings();
+ for(const label of ['访谈录音','实验日志']){
+  await click('#add-category');await p.locator('#category-name').fill(label);await click('#create-category');
+ }
+ await p.locator('.catalog-row:last-child [data-field=icon]').selectOption('references');
+ await click('#save-template');await p.waitForFunction(()=>preferences.personalCategories?.length===7);
+ await shot('catalog');await click('#settings-back');await click('#wheel [data-relation=more]');
+ assert.equal(await p.locator('[data-more]').count(),2);await click('#modal-close');
+ const custom=await p.evaluate(()=>project.categories.at(-1).id);
+ for(const i of [4,5]){
+  const pending=p.evaluate(async file=>ingestSmartInspection(await call('inspect-smart',[file],true)),paths[i]);
+  const field=p.locator('[data-smart="0"]');
+  if(i===4)await field.selectOption(custom);
+  else assert.equal(await field.inputValue(),custom);
+  await click('#accept-smart');await pending;
+ }
+ assert.equal(await p.evaluate(()=>project.files.length),6);
+ await shot('workspace');await settings();await click('[data-delete="'+custom+'"]');
+ await p.locator('#migrate-category').selectOption('other');await click('#delete-category');
+ assert.equal(await p.evaluate(()=>project.files.filter(f=>f.relation==='other').length),2);
+ await click('#settings-back');await click('#undo');await p.waitForFunction(()=>project.categories.length===7&&!busy);
+ await click('#preview');await p.frameLocator('iframe').getByRole('heading',{name:'实验日志',exact:true}).waitFor();await click('#modal-close');
+ const zip=path.join(dir,'报告.zip');await fs.writeFile(zip,'existing');
+ await app.evaluate(({shell,dialog},zip)=>{
+   dialog.showSaveDialog=async()=>({canceled:false,filePath:zip});
+   shell.showItemInFolder=name=>global.revealed=name;
+   shell.openPath=async name=>{global.opened=name;return '';};
+ },zip);
+ await click('#export');await p.locator('#export-result').waitFor();
+ const bundle=path.join(dir,'报告 (2).zip');
+ assert.equal(await fs.readFile(zip,'utf8'),'existing');assert.equal(await app.evaluate(()=>global.revealed),bundle);
+ await click('#open-export');assert.equal(await app.evaluate(()=>global.opened),bundle);await shot('export');
+ const imported=await importBundleZip(bundle,dir);const restored=validateProject(imported.project);
+ assert.equal(restored.categories.at(-1).icon,'references');
+ assert.equal(restored.files.filter(f=>f.relation===custom).length,2);
+ assert.ok(restored.files.some(f=>f.path.includes('实验日志')));
+ await click('#export-result-close');
+ await click('#settings');await click('[href="#settings-collection"]');
+ await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]});},dir);
+ await click('#pick-directory');
+ await p.waitForFunction(d=>preferences.exportDirectory===d,dir);
+ await p.locator('[data-preference=afterExport]').selectOption('none');
+ await p.waitForFunction(()=>preferences.afterExport==='none');
+ await click('#settings-back');
+ await app.evaluate(({dialog})=>{dialog.showSaveDialog=async(win,opts)=>{global.testDefault=opts.defaultPath;return {canceled:true};};});
+ await click('#export');await p.waitForFunction(()=>!busy&&!exportingCheck);
+ assert.equal(path.dirname(await app.evaluate(()=>global.testDefault)),dir);
+ await resize(520);await shot('narrow');
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await resize(1200);
+ await click('#help');await click('[data-practice="2"]');await p.locator('#action-tour').waitFor();await click('#guide-skip');
+ await click('#compact');await p.waitForTimeout(450);
+ const ball=await getBall(app);await ball.locator('#ball').dblclick();
+ await p.waitForFunction(()=>preferences.windowMode==='workspace'&&floatingWindowVisible);
+ await p.waitForTimeout(450);
+ assert.equal(await p.evaluate(()=>getComputedStyle(document.body).opacity),'1');
+ await p.locator('.brand').dblclick();await p.waitForFunction(()=>document.body.classList.contains('is-maximized'));
+ await p.locator('.brand').dblclick();await p.waitForFunction(()=>!document.body.classList.contains('is-maximized'));
+ await click('#new-menu-btn');await click('[data-template=custom]');await click('#confirm-ok');
+ await p.waitForFunction(()=>project.scene==='custom'&&project.categories.length===7);
+ assert.equal(await p.evaluate(()=>project.categories.at(-1).id),custom);
+ await click('#new-menu-btn');await click('[data-template=thesis]');
+ await p.waitForFunction(()=>project.scene==='thesis'&&labels.references==='文献资料');
+ await click('#new-menu-btn');await click('[data-template=delivery]');await click('#confirm-ok');
+ await p.waitForFunction(()=>project.scene==='delivery'&&labels.data==='源代码');
+ await click('#minimize-window');
+ await p.waitForTimeout(350);
+ assert.ok(await app.evaluate(({BrowserWindow})=>{const win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('index.html'));const minimized=win.isMinimized();win.restore();return minimized;}));
+ assert.deepEqual(await p.pageErrors(),[]);
+ console.log('PASS',dir);
+ }catch(err){console.error(dir,err);process.exitCode=1;}
+ finally{await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await app.close().catch(()=>{});}
+})().catch(err=>{console.error(err);process.exitCode=1;});

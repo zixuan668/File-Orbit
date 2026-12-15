@@ -77,7 +77,7 @@ async function run() {
     for (const selector of ['.topbar', '#file-list', '.inspector', '.floating-footer', '#description-mode', '#assign-banner', '#project-title']) {
       assert.equal(await picker.locator(selector).count(), 0, `圆形放入面板不应包含 ${selector}`);
     }
-    assert.equal(await picker.locator('#wheel .sector').count(), 4);
+    assert.equal(await picker.locator('#wheel .sector').count(), 5);
     assert.equal(await picker.locator('#main-drop').count(), 1);
     const native = await app.evaluate(nativeWindow);
     assert.ok(Math.abs(native.bounds.width - 420) <= 3 && Math.abs(native.bounds.height - 420) <= 3, `圆形放入面板应保持约 420×420，实际 ${native.bounds.width}×${native.bounds.height}`);

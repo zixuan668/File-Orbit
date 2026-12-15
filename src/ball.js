@@ -1,4 +1,12 @@
+let summary='',tapRevision=0;
 const ball = document.querySelector('#ball');
+window.floatingBall.onPanelSide(side => {
+  ball.dataset.panelSide = side;
+  ball.setAttribute('aria-expanded', String(Boolean(side)));
+  ball.setAttribute('aria-label', side ? '收起拖放圆盘' : '展开拖放圆盘');
+  updateTitle();
+});
+function updateTitle(){ball.title=summary+'\n单击'+(ball.dataset.panelSide?'收起':'展开')+'圆盘 · 双击进入工作区 · 右键菜单';}
 const accentPalettes = {
   rose: ['#9b405d','#81334c','#f8edf1','#bf758d','#e7c8d3','#efdae2'],
   amber: ['#8b5b1b','#714914','#f7f0e6','#b99058','#e5d2b7','#eee1cd'],
@@ -24,7 +32,12 @@ const darkAccentPalettes = {
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 let currentAccent = 'violet', currentTheme = 'system', dragExpands = true;
 function applyAppearance(value, themeMode) {
-  if(typeof value?.ballDragExpand==='boolean')dragExpands=value.ballDragExpand;
+  if(value?.summary){summary=value.summary;updateTitle();}
+  if (typeof value?.reduceMotion === 'boolean') document.documentElement.classList.toggle('reduce-motion', value.reduceMotion);
+  if (typeof value?.ballDragExpand === 'boolean') {
+    dragExpands = value.ballDragExpand;
+    if (!dragExpands) clearHover();
+  }
   if (value && typeof value === 'object') { currentAccent = value.accent || currentAccent; currentTheme = value.themeMode || currentTheme; }
   else { currentAccent = value || currentAccent; currentTheme = themeMode || currentTheme; }
   const dark = currentTheme === 'dark' || (currentTheme !== 'light' && systemDark.matches);
@@ -65,8 +78,12 @@ ball.addEventListener('pointerup', async event => {
   const moved = gesture.moved; gesture = null;
   ball.classList.remove('dragging');
   if (ball.hasPointerCapture(event.pointerId)) ball.releasePointerCapture(event.pointerId);
+  const revision=++tapRevision;
   await window.floatingBall.invoke('drag-end');
-  if (!moved) await window.floatingBall.invoke('activate');
+  if(!moved&&revision===tapRevision)await window.floatingBall.invoke('activate');
+});
+ball.addEventListener('dblclick',event=>{
+  event.preventDefault();tapRevision++;window.floatingBall.invoke('workspace');
 });
 ball.addEventListener('pointercancel', () => {
   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
@@ -78,13 +95,33 @@ ball.addEventListener('pointercancel', () => {
 ball.addEventListener('contextmenu', event => { event.preventDefault(); window.floatingBall.invoke('menu'); });
 ball.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); window.floatingBall.invoke('activate'); } });
 let expandTimer = null;
+const expandDelay = 350;
+ball.style.setProperty('--expand-delay', expandDelay + 'ms');
+function clearHover() {
+  clearTimeout(expandTimer);
+  expandTimer = null;
+  ball.classList.remove('receiving', 'expanding');
+}
 ball.addEventListener('dragover', event => {
   event.preventDefault(); event.dataTransfer.dropEffect='copy'; ball.classList.add('receiving');
-  if(dragExpands && !expandTimer) expandTimer=setTimeout(()=>window.floatingBall.invoke('drag-hover'),350);
+  if (dragExpands && !expandTimer) {
+    ball.classList.add('expanding');
+    expandTimer = setTimeout(() => window.floatingBall.invoke('drag-hover'), expandDelay);
+  }
 });
-ball.addEventListener('dragleave',()=>{clearTimeout(expandTimer);expandTimer=null;ball.classList.remove('receiving');});
+ball.addEventListener('dragleave', clearHover);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearHover(); });
 ball.addEventListener('drop',async event=>{
-  event.preventDefault();clearTimeout(expandTimer);expandTimer=null;ball.classList.remove('receiving');
+  event.preventDefault(); clearHover();
   const paths=window.floatingBall.pathsForFiles(event.dataTransfer.files);
   if(paths.length)await window.floatingBall.invoke('drop',paths);
+});
+
+window.floatingBall.onWorkspaceFolded(()=>{
+  if(localStorage.getItem('seen-workspace-fold'))return;
+  localStorage.setItem('seen-workspace-fold','1');
+  ball.classList.add('first-fold');
+  const dismiss=()=>ball.classList.remove('first-fold');
+  ball.addEventListener('pointerdown',dismiss,{once:true});
+  setTimeout(dismiss,3000);
 });

@@ -32,7 +32,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
   await row('数据一.csv').locator('.file-select').click();await p.keyboard.press('ArrowDown');assert.equal(await p.locator('.editor-filename').textContent(),'数据二.csv');
   const before=await p.locator('#file-preview details').evaluate(el=>el.open);await p.keyboard.press('Space');assert.equal(await p.locator('#file-preview details').evaluate(el=>el.open),!before);
   await p.keyboard.press('Control+f');assert.equal(await p.locator('#search').evaluate(el=>el===document.activeElement),true);
-  await row('数据二.csv').locator('.file-select').click({button:'right'});await p.locator('[data-file-action=copy]').click();assert.equal(await app.evaluate(({clipboard})=>clipboard.readText()),files[2]);
+  await row('数据二.csv').locator('.file-select').click({button:'right'});await p.locator('[data-file-action=copy]').click();assert.equal(await require('./helpers.cjs').copiedValue(app,p,'文件路径已复制'),files[2]);
   await app.evaluate(({shell})=>{global.revealedPath=null;shell.showItemInFolder=filename=>{global.revealedPath=filename;};});
   await row('数据二.csv').locator('.file-select').click({button:'right'});await p.locator('[data-file-action=reveal]').click();assert.equal(await app.evaluate(()=>global.revealedPath),files[2]);
   await p.locator('#tab-delivery').click();assert.equal(await p.locator('#project-title').inputValue(),'交互体验测试');await p.locator('#tab-file').click();

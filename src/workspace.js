@@ -41,9 +41,17 @@ function syncWorkspaceView() {
   });
 }
 document.querySelector('#toggle-wheel').onclick = () => {
+  const panel = document.querySelector('#orbit-panel');
+  panel.classList.add('folding');
   wheelCollapsed = !wheelCollapsed;
   localStorage.setItem('wheel-collapsed', String(wheelCollapsed));
   syncWorkspaceView();
+  // A second click reverses the transition. Only the last toggle may clear it.
+  const resizing = () => panel.getAnimations().find(animation => animation.transitionProperty === 'height');
+  const finish = () => { if (!resizing()) panel.classList.remove('folding'); };
+  const resize = resizing();
+  if (resize) resize.finished.then(finish, finish);
+  else finish();
 };
 function selectCategory(relation) {
   if (busy) return;
@@ -150,6 +158,9 @@ function handleFileKeys(event) {
   const row = event.target.closest('.file-row');
   if (!row || busy || !event.target.matches('.file-select, [data-select-id]')) return;
   const ids = visibleFileIds(), index = ids.indexOf(row.dataset.id);
+  if(event.key==='F2'&&event.target.matches('.file-select')){
+    event.preventDefault();editInlineNote(row.querySelector('.file-note'));return;
+  }
   if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
     event.preventDefault();
     const target = event.key === 'Home' ? 0 : event.key === 'End' ? ids.length-1 : Math.max(0,Math.min(ids.length-1,index+(event.key==='ArrowDown'?1:-1)));
@@ -242,4 +253,53 @@ for (const name of ['pointerdown','keydown']) document.addEventListener(name,()=
 window.addEventListener('focus',resetFloatingIdle);
 document.addEventListener('visibilitychange',resetFloatingIdle);
 window.orbit.onPreferences(resetFloatingIdle);
-window.orbit.onVisibility(visible=>{floatingWindowVisible=visible;resetFloatingIdle();});
+window.orbit.onVisibility(visible => {
+  floatingWindowVisible = visible;
+  if(!visible)workspaceMotion?.cancel();
+  // Keep the last transparent frame until the next reveal, including a quick reopen.
+  const state = document.body.dataset;
+  if (!visible && state.panel === 'closing') state.panel = 'start';
+  if (visible && state.panel === 'start') delete state.panel;
+  resetFloatingIdle();
+});
+
+let workspaceMotion;
+window.orbit.onPanelMotion(({ open, drag, x, y, id }) => {
+  const { body } = document;
+  const wheel = document.querySelector('.wheel-wrap');
+  const reversing = open && body.dataset.panel === 'closing';
+  const reduced = preferences.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  workspaceMotion?.cancel();
+  if(!reduced&&!body.classList.contains('is-floating')){
+    const compact={opacity:0,transform:`translate(${x-innerWidth/2}px,${y-innerHeight/2}px) scale(.085)`};
+    const expanded={opacity:1,transform:'translate(0,0) scale(1)'};
+    workspaceMotion=body.animate(open?[compact,expanded]:[expanded,compact],{duration:open?290:220,easing:open?'cubic-bezier(.18,.8,.22,1)':'cubic-bezier(.48,0,.85,.45)',fill:'forwards'});
+    workspaceMotion.onfinish=()=>{if(!open)window.orbit.panelFolded(id);else workspaceMotion.cancel();};
+    return;
+  }
+  if (reduced || !body.classList.contains('is-floating')) {
+    delete body.dataset.panel;
+    if (!open) window.orbit.panelFolded(id);
+    return;
+  }
+  if (!reversing) {
+    // The ball may be on either side, or above/below the centre near a screen edge.
+    const edge = x < innerWidth / 2 ? '4%' : '96%';
+    const vertical = Math.max(8, Math.min(92, 100 * (y - 10) / wheel.offsetHeight));
+    wheel.style.transformOrigin = edge + ' ' + vertical + '%';
+  }
+  if (open) {
+    if (!reversing || drag) {
+      body.dataset.panel = drag ? 'drag-start' : 'start';
+      // Establish the starting frame before the native surface becomes visible.
+      getComputedStyle(wheel).opacity;
+    }
+    body.dataset.panel = drag ? 'drag' : 'open';
+    return;
+  }
+  body.dataset.panel = 'closing';
+  const transitions = wheel.getAnimations().filter(animation => animation instanceof CSSTransition);
+  Promise.allSettled(transitions.map(animation => animation.finished)).then(() => {
+    if (body.dataset.panel === 'closing') window.orbit.panelFolded(id);
+  });
+});

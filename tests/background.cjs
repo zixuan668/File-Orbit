@@ -15,6 +15,7 @@ async function run() {
   const app = await electron.launch({ args: [root], env });
   try {
     const page = await getMain(app), ball = await getBall(app);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     async function waitVisible(visible) {
       for (let i = 0; i < 60; i++) { if (await app.evaluate(nativeMain) === visible) return; await new Promise(resolve => setTimeout(resolve, 30)); }
       assert.equal(await app.evaluate(nativeMain), visible);
@@ -54,10 +55,21 @@ async function run() {
     // A second ball click collapses, and another click opens again.
     await ball.locator('#ball').click(); await waitVisible(false);
     await ball.locator('#ball').click(); await waitVisible(true);
+    // Reverse an in-flight collapse. Neither the old completion nor its timeout may hide the panel.
+    await page.waitForFunction(() => document.body.dataset.panel === 'open' &&
+      !document.querySelector('.wheel-wrap').getAnimations().length);
+    await ball.evaluate(() => window.floatingBall.invoke('activate'));
+    await page.waitForFunction(() => document.body.dataset.panel === 'closing' &&
+      document.querySelector('.wheel-wrap').getAnimations().some(a => a.transitionProperty === 'transform'));
+    await ball.evaluate(() => window.floatingBall.invoke('activate'));
+    await page.waitForFunction(() => document.body.dataset.panel === 'open');
+    await page.waitForTimeout(650);
+    assert.equal(await app.evaluate(nativeMain), true);
+    assert.equal(await page.locator('.wheel-wrap').evaluate(el => getComputedStyle(el).opacity), '1');
     await page.locator('#open-workspace').click();
     const ballHidden = await app.evaluate(({ BrowserWindow }) => !BrowserWindow.getAllWindows().find(window => window.getTitle() === 'File Orbit 悬浮球').isVisible());
     assert.ok(ballHidden); assert.equal(await page.locator('#file-note').inputValue(), '后台保留的说明');
-    await page.locator('#compact').click(); assert.equal(await app.evaluate(nativeMain), false);
+    await page.locator('#compact').click(); await waitVisible(false); assert.equal(await app.evaluate(nativeMain), false);
     // Inspect the real native context-menu actions without depending on OS menu coordinates.
     await app.evaluate(({ Menu }) => { Menu.prototype.popup = function () { global.__ballMenu = this; }; });
     await ball.locator('#ball').click({ button: 'right' });

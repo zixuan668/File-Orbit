@@ -63,7 +63,7 @@ async function run() {
     await page.locator('#reveal').waitFor({ state: 'visible' });
     assert.ok((await fs.stat(zipPath)).size > 500);
     await page.locator('#copy-export-path').click();
-    assert.equal(await app.evaluate(({clipboard})=>clipboard.readText()), zipPath);
+    assert.equal(await require('./helpers.cjs').copiedValue(app,page,'路径已复制'),zipPath);
     await page.screenshot({ path: path.join(work, 'workspace.png') });
     // Removal is reversible and leaves the source file intact.
     await page.locator('.file-row').filter({ hasText: '问卷数据.csv' }).locator('.file-remove').click();
@@ -78,6 +78,7 @@ async function run() {
     await page.locator('#all-files').click();
     assert.equal(await page.locator('.file-row').count(), 2);
     await page.locator('#compact').click();
+    await page.waitForFunction(()=>!floatingWindowVisible);
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/index.html')).isVisible()), false);
     await app.windows().find(window => window.url().endsWith('/ball.html')).locator('#ball').click();
     await page.waitForFunction(() => window.innerWidth < 650);

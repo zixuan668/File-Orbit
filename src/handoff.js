@@ -11,7 +11,12 @@ function renderHandoff() {
   $('#orbit-context-note').textContent = contextMain?.note.trim() || '';
   $('#orbit-context-note').hidden = !contextMain?.note.trim();
   const files = deliveryFiles(), missing = files.filter(f => !f.note.trim()).length;
-  $('#handoff-status').innerHTML = `<span><strong>${files.length - missing} / ${files.length}</strong> 份已写说明</span>${missing ? `<span>${missing} 份待补</span>` : ''}`;
+  const invalid=files.filter(f=>missingIds.has(f.id)).length;
+  const label=!contextMain?'文件检查':invalid?invalid+' 份异常':'检查通过';
+  $('#check-handoff').innerHTML=icon('check')+label;
+  $('#check-handoff').classList.toggle('invalid',!!invalid);
+  $('#check-handoff').title='文件检查 · 核对材料是否可读取';
+  $('#handoff-status').innerHTML = files.length ? `<span><strong>${files.length - missing} / ${files.length}</strong> 份已写说明</span>` : '';
   $('#include-history').checked = project.includeHistory !== false;
   $('#include-history').disabled = busy;
   $('#only-unfilled').checked = onlyUnfilled;
@@ -97,7 +102,7 @@ function buildShareSummary() {
     const note = main.note.trim() ? ` — ${main.note.trim().replace(/\s+/g, ' ')}` : '';
     lines.push(`▶ 主文件：${main.name}${ver}${st}${note}`);
   }
-  for (const key of (preferences.categoryOrder || ['data', 'images', 'references', 'versions'])) {
+  for (const {id:key} of project.categories) {
     const group = files.filter(f => f.relation === key);
     if (!group.length) continue;
     lines.push(`· ${labels[key]}（${group.length}）：`);
@@ -145,7 +150,7 @@ function openBatchNotes() {
   const draw = () => {
     const visible = drafts.filter(f => !unfilledOnly || unfilledIds.has(f.id)), pages = Math.max(1, Math.ceil(visible.length / 30));
     pageIndex = Math.min(pageIndex, pages - 1);
-    $('#modal-body').innerHTML = `<label class="batch-filter"><input id="batch-unfilled" type="checkbox" ${unfilledOnly?'checked':''}> 只看未填说明</label><div class="batch-rows">${visible.slice(pageIndex*30,(pageIndex+1)*30).map(f => `<div class="batch-row" data-batch-id="${esc(f.id)}"><div><strong>${esc(f.name)}</strong><small>${labels[f.relation]}${f.relation==='versions' && project.includeHistory===false?' · 本次不交付':''}</small></div><label><span class="sr-only">${esc(f.name)}用途说明</span><textarea data-field="note" rows="2" maxlength="4000" placeholder="${hints[f.relation]}">${esc(f.note)}</textarea></label><label><span class="sr-only">${esc(f.name)}状态</span><select data-field="status">${statusOptions(f.status)}</select></label></div>`).join('') || '<p>没有待补充的文件。</p>'}</div><div class="batch-pagination"><button id="batch-prev" class="secondary" ${!pageIndex?'disabled':''}>上一页</button><span>${pageIndex+1} / ${pages} 页</span><button id="batch-next" class="secondary" ${pageIndex===pages-1?'disabled':''}>下一页</button></div>`;
+    $('#modal-body').innerHTML = `<label class="batch-filter"><input id="batch-unfilled" type="checkbox" ${unfilledOnly?'checked':''}> 只看未填说明</label><div class="batch-rows">${visible.slice(pageIndex*30,(pageIndex+1)*30).map(f => `<div class="batch-row" data-batch-id="${esc(f.id)}"><div><strong>${esc(f.name)}</strong><small>${esc(labels[f.relation])}${f.relation==='versions' && project.includeHistory===false?' · 本次不交付':''}</small></div><label><span class="sr-only">${esc(f.name)}用途说明</span><textarea data-field="note" rows="2" maxlength="4000" placeholder="${esc(noteExample(f.relation))}">${esc(f.note)}</textarea></label><label><span class="sr-only">${esc(f.name)}状态</span><select data-field="status">${statusOptions(f.status)}</select></label></div>`).join('') || '<p>没有待补充的文件。</p>'}</div><div class="batch-pagination"><button id="batch-prev" class="secondary" ${!pageIndex?'disabled':''}>上一页</button><span>${pageIndex+1} / ${pages} 页</span><button id="batch-next" class="secondary" ${pageIndex===pages-1?'disabled':''}>下一页</button></div>`;
     $('#batch-unfilled').onchange = event => {
       unfilledOnly = event.target.checked;
       unfilledIds = unfilledOnly ? new Set(drafts.filter(f => !f.note.trim()).map(f => f.id)) : null;
@@ -167,17 +172,18 @@ async function inspectHandoff() {
   const check = await call('preflight', { ...project, files });
   const checkedIds = new Set(files.map(f => f.id));
   missingIds = new Set([...missingIds].filter(id => !checkedIds.has(id)).concat(check.missing.map(f => f.id)));
-  renderList();
+  renderList();renderHandoff();
   return { ...check, files, main: files.find(f=>f.relation==='main'), blank: files.filter(f=>!f.note.trim()) };
 }
 async function showHandoffCheck() {
   if (busy) return;
   try {
     const result = await inspectHandoff();
-    const fileLinks = (items,kind) => items.map(item=>`<div class="check-row"><span><strong>${esc(item.name)}</strong></span><button class="secondary" data-fix="${esc(item.id)}">去处理</button></div>`).join('');
+    const fileLinks = (items,kind) => items.map(item=>`<div class="check-row"><span><strong>${esc(item.name)}</strong></span><button class="secondary" data-fix="${esc(item.id)}">${kind.startsWith('重新')?'去处理':'查看文件'}</button>${kind.startsWith('重新')?`<button class="quiet" data-discard="${esc(item.id)}">移除</button>`:''}</div>`).join('');
     const changed = result.changedFiles;
-    openModal('交付完整性检查', `<div class="check-summary ${!result.main || result.missing.length?'has-errors':''}"><strong>${!result.main?'缺少主文件':result.missing.length?`${result.missing.length} 份文件需要重新定位`:'文件可读取，可以交付'}</strong><p>本次交付 ${result.files.length} 份材料；${project.includeHistory===false?'不包含':'包含'}历史版本。</p></div>${!result.main?'<button id="check-add-main" class="secondary">选择主文件</button>':''}${result.missing.length?'<h3>必须处理：文件无法读取</h3>'+fileLinks(result.missing,'重新定位或从项目移除后再导出'):''}${result.blank.length?'<h3>建议补充：用途说明为空</h3>'+fileLinks(result.blank,'可补充说明，也可在导出时确认保留空说明'):''}${changed.length?'<h3>注意：源文件在添加后更新</h3>'+fileLinks(changed,'导出时会再次确认，使用磁盘上的当前内容'):''}${result.main && result.main.status !== 'final'?'<p class="setting-note">主文件未标为“已定稿”</p>':''}`, '<button class="secondary" id="check-close">返回整理</button>');
-    document.querySelectorAll('[data-fix]').forEach(b=>b.onclick=()=>focusFile(b.dataset.fix));
+    openModal('交付完整性检查', `<div class="check-summary ${!result.main || result.missing.length?'has-errors':''}"><strong>${!result.main?'缺少主文件':result.missing.length?`${result.missing.length} 份文件需要重新定位`:'文件可读取，可以交付'}</strong><p>本次交付 ${result.files.length} 份材料；${project.includeHistory===false?'不包含':'包含'}历史版本。</p></div>${!result.main?'<button id="check-add-main" class="secondary">选择主文件</button>':''}${result.missing.length?'<h3>必须处理：文件无法读取</h3>'+fileLinks(result.missing,'重新定位'):''}${result.blank.length?'<h3>未添加用途说明（选填）</h3>'+fileLinks(result.blank,'说明'):''}${changed.length?'<h3>注意：源文件在添加后更新</h3>'+fileLinks(changed,'导出时会再次确认，使用磁盘上的当前内容'):''}${result.main && result.main.status !== 'final'?'<p class="setting-note">主文件未标为“已定稿”</p>':''}`, '<button class="secondary" id="check-close">返回整理</button>');
+    document.querySelectorAll('[data-fix]').forEach(b=>b.onclick=()=>{focusFile(b.dataset.fix);});
+    document.querySelectorAll('[data-discard]').forEach(b=>b.onclick=()=>{$('#modal').close();removeWorkspaceFiles([b.dataset.discard]);});
     $('#check-close').onclick=()=>$('#modal').close();
     if($('#check-add-main'))$('#check-add-main').onclick=()=>{$('#modal').close();pickFiles('main');};
   } catch(error) { toast(error.message,true); }
@@ -195,14 +201,14 @@ async function runHandoffExport() {
   try {
     const result=await inspectHandoff();
     if(!result.main || result.missing.length){await refreshMissing();render();await showHandoffCheck();return;}
-    if(result.blank.length && !await confirmReplace('有文件尚未填写说明', `${result.blank.length} 个文件没有用途说明，接收者页面会显示“未填写”。仍要继续导出吗？`))return;
+
     if(['draft','needsChanges'].includes(result.main.status) && !await confirmReplace('主文件还未定稿',`当前状态为“${statusLabels[result.main.status]}”。确认要按此状态交付吗？`))return;
-    busy=true;$('#progress').hidden=false;$('#progress i').style.width='0%';$('#progress span').textContent='正在检查文件…';
+    busy=true;$('#progress').hidden=false;setProgress(0);$('#progress span').textContent='正在检查文件…';
     if ($('#cancel-export')) $('#cancel-export').disabled = false;
     render();
     const exported=await call('export',project);
     if(exported?.canceled){toast('已取消打包导出');}
-    else if(exported){if(typeof showExportResult==='function')showExportResult(exported);exportedPath=exported.path;$('#reveal').hidden=false;if(typeof changedDiskMap!=='undefined')changedDiskMap.clear();toast(`已打包 ${exported.count} 个文件与离线说明页（${formatSize(exported.size)}）`);}
+    else if(exported){if(typeof showExportResult==='function')showExportResult(exported);exportedPath=exported.path;$('#reveal').hidden=false;if(typeof changedDiskMap!=='undefined')changedDiskMap.clear();if($('#toast').matches(':popover-open'))$('#toast').hidePopover();$('#toast').hidden=true;}
   }catch(error){toast(error.message,true);}
   finally{exportingCheck=false;busy=false;$('#progress').hidden=true;render();}
 }
@@ -224,13 +230,12 @@ async function runCreateShare() {
   try {
     const result = await inspectHandoff();
     if (!result.main || result.missing.length) { await refreshMissing(); render(); await showHandoffCheck(); return; }
-    if (result.blank.length && !await confirmReplace('有文件尚未填写说明', `${result.blank.length} 个文件没有用途说明，成果页会显示“未填写”。仍要继续生成链接吗？`)) return;
     if (['draft','needsChanges'].includes(result.main.status) && !await confirmReplace('主文件还未定稿', `当前状态为“${statusLabels[result.main.status]}”。确认按此状态生成只读链接吗？`)) return;
     busy = true;
-    $('#progress').hidden = false; $('#progress i').style.width = '35%'; $('#progress span').textContent = '正在生成只读成果快照…';
+    $('#progress').hidden = false; setProgress(35); $('#progress span').textContent = '正在生成只读成果快照…';
     $('#cancel-export').hidden = true; render();
     currentShare = await call('create-share', project);
-    $('#progress i').style.width = '100%';
+    setProgress(100);
     showShareDialog(currentShare);
   } catch (error) { toast(error.message, true); }
   finally { busy = false; $('#progress').hidden = true; $('#cancel-export').hidden = false; render(); }

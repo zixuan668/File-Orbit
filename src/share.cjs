@@ -56,7 +56,7 @@ class ShareManager {
       const createdAt = new Date().toISOString();
       const html = makeReadme({
         ...imported.project,
-        files: assignArchivePaths(imported.project.files),
+        files: assignArchivePaths(imported.project.files, imported.project.categories),
         createdAt,
         accent: options.accent,
         categoryLabels: options.categoryLabels,

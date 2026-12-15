@@ -36,7 +36,11 @@ async function run() {
     async function drop(files, relation) {
       const cdp = await page.context().newCDPSession(page);
       const wheel = await page.locator('#wheel').boundingBox();
-      const offset = { main: [.5, .5], data: [.5, .15], images: [.85, .5], references: [.5, .85], versions: [.15, .5] }[relation];
+      const offset = await page.evaluate(key=>{
+        if(key==='main')return [.5,.5];
+        const sector=catalog.sectors(project.categories).find(c=>c.id===key),xy=point(155,sector.angle);
+        return xy.map(n=>n/440);
+      },relation);
       const data = { items: [], files, dragOperationsMask: 1 };
       for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: wheel.x + wheel.width * offset[0], y: wheel.y + wheel.height * offset[1], data });
       await cdp.detach();
@@ -65,7 +69,7 @@ async function run() {
     await drop([sources[1], sources[2]], 'data');
     await page.waitForFunction(() => project.files.length === 3);
     assert.equal(await page.locator('#modal').evaluate(dialog => dialog.open), false);
-    await page.waitForFunction(()=>document.querySelector('#collection-status').textContent.includes('3 个待补'));
+    await page.waitForFunction(()=>document.querySelector('#collection-status').textContent.includes('3 个未添加说明'));
     const fits = await page.locator('#open-workspace').evaluate(button => { const r = button.getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; });
     assert.ok(fits, '浮窗主操作应完整可见');
     await page.screenshot({ path: path.join(root, 'work/悬浮窗-先收集.png') });
@@ -103,7 +107,7 @@ async function run() {
     await page.locator('.quick-note-file').filter({ hasText: names[5] }).waitFor();
     await page.locator('#note-later').click();
     await page.waitForFunction(() => !document.querySelector('#modal').open);
-    assert.ok((await page.locator('#collection-status').textContent()).includes('1 个待补'));
+    assert.ok((await page.locator('#collection-status').textContent()).includes('1 个未添加说明'));
     await drop([sources[3]], 'images');
     await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('重复'));
     assert.equal(await page.locator('#modal').evaluate(dialog => dialog.open), false);

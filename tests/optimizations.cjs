@@ -98,6 +98,7 @@ async function run() {
     await page.locator('#file-editor .editor-filename').filter({ hasText: '大型素材.bin' }).waitFor();
     await page.locator('#file-note').fill('大型素材取消测试');
     await page.locator('#settings').click();
+    await page.locator('.settings-nav a[href="#settings-collection"]').click();
     await page.locator('[data-preference="compressionMode"]').selectOption('max');
     await page.waitForTimeout(350);
     assert.equal(JSON.parse(await fs.readFile(path.join(runDir, 'app-data', 'preferences.json'), 'utf8')).compressionMode, 'max');
