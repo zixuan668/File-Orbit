@@ -4,8 +4,11 @@ const { execFile } = require('node:child_process');
 const { normalizePaths, OUTPUT_ENCODING, SCRIPT, POWERSHELL, startSelectionDaemon, stopSelectionDaemon, queryDaemon } = require('../src/selection.cjs');
 
 test('normalizePaths 去重、去掉 BOM/空行并丢弃相对路径', () => {
-  const raw = '\uFEFFC:\\材料\\一 二.txt\r\n\r\nrelative.txt\r\nC:\\材料\\一 二.txt\r\n  C:\\数据\\三.csv  \r\n';
-  assert.deepEqual(normalizePaths(raw), ['C:\\材料\\一 二.txt', 'C:\\数据\\三.csv']);
+  const path = require('node:path');
+  const a = path.resolve('材料', '一 二.txt');
+  const b = path.resolve('数据', '三.csv');
+  const raw = '\uFEFF' + a + '\r\n\r\nrelative.txt\r\n' + a + '\r\n  ' + b + '  \r\n';
+  assert.deepEqual(normalizePaths(raw), [a, b]);
   assert.deepEqual(normalizePaths(''), []);
   assert.deepEqual(normalizePaths(null), []);
 });

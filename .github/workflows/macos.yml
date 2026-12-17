@@ -61,3 +61,20 @@ jobs:
           name: mac-${{ matrix.arch }}
           path: output/*
           compression-level: 0
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-*
+          merge-multiple: true
+      - name: Add verified installers to the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256-mac-*.txt
+          gh release upload v1.9.0 File-Orbit-1.9.0-mac-{arm64,x64}.dmg SHA256-mac-*.txt --repo "$GITHUB_REPOSITORY"
