@@ -1,0 +1,63 @@
+name: macOS disk images
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: |
+          test "$(node -p process.arch)" = "$ARCH"
+          sed -i '' 's|https://repo.huaweicloud.com/repository/npm/|https://registry.npmjs.org/|g' package-lock.json
+          npm ci --no-audit --no-fund
+          node node_modules/electron/install.js
+      - run: npm test
+      - name: Package native app and sign locally
+        run: |
+          mkdir -p work/icon.iconset
+          for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" assets/icon.png --out "work/icon.iconset/icon_${size}x${size}.png" >/dev/null
+            sips -z "$((size*2))" "$((size*2))" assets/icon.png --out "work/icon.iconset/icon_${size}x${size}@2x.png" >/dev/null
+          done
+          iconutil -c icns work/icon.iconset -o work/icon.icns
+          npx --no-install electron-builder --mac dir --publish never -c.mac.icon=work/icon.icns -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.category=public.app-category.productivity
+          app="$(find release -maxdepth 2 -name 'File Orbit.app' -print -quit)"
+          codesign --verify --deep --strict "$app"
+          echo "FILE_ORBIT_TEST_EXE=$PWD/$app/Contents/MacOS/File Orbit" >> "$GITHUB_ENV"
+          echo "APP_DIR=$app" >> "$GITHUB_ENV"
+      - name: Verify packaged app
+        run: npm run test:packaged
+      - name: Create and verify DMG
+        run: |
+          mkdir -p work/image output
+          ditto "$APP_DIR" "work/image/File Orbit.app"
+          ln -s /Applications work/image/Applications
+          dmg="output/File-Orbit-$(node -p "require('./package.json').version")-mac-$ARCH.dmg"
+          hdiutil create -volname "File Orbit" -srcfolder work/image -format UDZO -fs HFS+ "$dmg"
+          hdiutil verify "$dmg"
+          cd output
+          shasum -a 256 *.dmg > "SHA256-mac-$ARCH.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.arch }}
+          path: output/*
+          compression-level: 0

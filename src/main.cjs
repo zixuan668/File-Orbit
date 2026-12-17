@@ -412,7 +412,14 @@ async function openPickerFromSelection() {
   pickerOpening = true;
   try {
     const wasVisible = !!(pickerWindow && !pickerWindow.isDestroyed() && pickerWindow.isVisible());
-    const paths = await getSelectedPaths();
+    let paths;
+    if (process.platform === 'darwin') {
+      const result = await dialog.showOpenDialog({ title: '选择要放入的文件', properties: ['openFile', 'multiSelections'] });
+      if (result.canceled) return;
+      paths = result.filePaths;
+    } else {
+      paths = await getSelectedPaths();
+    }
     if (wasVisible && !paths.length && !pickerPaths.length) { hidePicker(); return; }
     await openPicker(paths);
   } finally { pickerOpening = false; }
@@ -667,7 +674,10 @@ async function createWindow() {
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: false }
   });
-  Menu.setApplicationMenu(null);
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+    app.on('activate', () => { if (win && !win.isDestroyed()) setWindowMode('workspace').catch(() => {}); });
+  } else Menu.setApplicationMenu(null);
   win.on('show',()=>safeSend(win,'window-visibility',true));
   win.on('hide',()=>safeSend(win,'window-visibility',false));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
