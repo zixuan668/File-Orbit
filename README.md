@@ -4,7 +4,7 @@
 
 <h1 align="center">File Orbit</h1>
 
-<p align="center">Windows 本地文件整理与交付工具</p>
+<p align="center">Windows 与 macOS 本地文件整理与交付工具</p>
 
 <p align="center">
   <a href="https://github.com/zixuan668/File-Orbit/releases/latest/download/File.Orbit.exe"><strong>下载 Windows x64 安装包</strong></a> ·
@@ -17,6 +17,14 @@ File Orbit 将主文件、配套材料和阅读说明一起打包。接收者完
 ![File Orbit 工作区。圆心是校园出行调研报告，周围按用途列出数据、图表、参考资料和附件，右侧可编辑交付信息。](docs/images/workspace.png)
 
 ## 安装与校验
+
+### macOS 测试版
+
+按“关于本机”显示的芯片选择 [Apple 芯片版（M 系列）](https://github.com/zixuan668/File-Orbit/releases/download/v1.9.0/File-Orbit-1.9.0-mac-arm64.dmg) 或 [Intel 版](https://github.com/zixuan668/File-Orbit/releases/download/v1.9.0/File-Orbit-1.9.0-mac-x64.dmg)。打开 DMG，将 File Orbit 拖入“应用程序”。快捷收集会打开系统文件选择框。
+
+这两个版本使用本地临时签名，未经 Apple Developer ID 签名和公证，macOS 可能阻止首次启动。发布页提供对应的 `SHA256-mac-arm64.txt` 和 `SHA256-mac-x64.txt` 校验文件。
+
+### Windows
 
 支持 **Windows 10 / 11 x64**。从 [GitHub Releases](https://github.com/zixuan668/File-Orbit/releases/latest) 下载 `File.Orbit.exe`，运行安装程序并选择安装目录。使用发行版无需安装 Node.js。
 
